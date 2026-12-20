@@ -5,34 +5,27 @@ import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
-import android.view.Gravity;
-import android.view.animation.AlphaAnimation;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import android.widget.Toast;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.view.Gravity;
+import android.text.InputType;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.EditText;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static boolean processAuthenticated = false;
-
-    private PinManager pin;
-    private DatabaseHelper db;
+    private static boolean authenticated = false;
 
     private final int navy = Color.rgb(16, 31, 60);
     private final int gold = Color.rgb(210, 173, 101);
 
     @Override
-    protected void onCreate(Bundle b) {
-        super.onCreate(b);
-
-        pin = new PinManager(this);
-        db = new DatabaseHelper(this);
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
 
         showSplash();
     }
@@ -47,39 +40,32 @@ public class MainActivity extends AppCompatActivity {
         TextView logo = new TextView(this);
         logo.setText("UstadhPro");
         logo.setTextColor(gold);
-        logo.setTextSize(38);
+        logo.setTextSize(40);
         logo.setTypeface(null, Typeface.BOLD);
-        logo.setGravity(Gravity.CENTER);
 
         TextView subtitle = new TextView(this);
         subtitle.setText("EDUCATION MANAGEMENT");
         subtitle.setTextColor(Color.WHITE);
-        subtitle.setTextSize(12);
-        subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, 12, 0, 0);
+        subtitle.setTextSize(13);
 
         layout.addView(logo);
         layout.addView(subtitle);
 
         setContentView(layout);
 
-        AlphaAnimation animation = new AlphaAnimation(0f, 1f);
-        animation.setDuration(900);
-        layout.startAnimation(animation);
-
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (processAuthenticated) {
+            if (authenticated) {
                 openSchools();
             } else {
                 showPin();
             }
-        }, 1500);
+        }, 1600);
     }
 
     private void showPin() {
 
         EditText input = new EditText(this);
-        input.setHint("رمز PIN من 6 أرقام");
+        input.setHint("أدخل 6 أرقام");
         input.setInputType(
                 InputType.TYPE_CLASS_NUMBER |
                 InputType.TYPE_NUMBER_VARIATION_PASSWORD
@@ -87,48 +73,29 @@ public class MainActivity extends AppCompatActivity {
 
         new AlertDialog.Builder(this)
                 .setTitle("UstadhPro")
-                .setMessage(pin.hasPin()
-                        ? "أدخل رمز الدخول"
-                        : "أنشئ رمز PIN جديداً")
+                .setMessage(authenticated
+                        ? "أهلاً بك"
+                        : "أنشئ رمز الدخول")
                 .setView(input)
                 .setCancelable(false)
-                .setPositiveButton(
-                        pin.hasPin() ? "دخول" : "إنشاء",
-                        (dialog, which) -> {
+                .setPositiveButton("دخول", (d, w) -> {
 
-                            String value = input.getText().toString();
+                    String value = input.getText().toString();
 
-                            if (!pin.hasPin()) {
-                                if (value.matches("[0-9]{6}")
-                                        && pin.setPin(value)) {
-                                    processAuthenticated = true;
-                                    openSchools();
-                                } else {
-                                    msg("أدخل 6 أرقام صحيحة");
-                                    showPin();
-                                }
-
-                            } else if (pin.verifyPin(value)) {
-                                processAuthenticated = true;
-                                openSchools();
-
-                            } else {
-                                msg("رمز PIN غير صحيح");
-                                showPin();
-                            }
-                        })
+                    if (value.matches("[0-9]{6}")) {
+                        authenticated = true;
+                        openSchools();
+                    } else {
+                        Toast.makeText(this,
+                                "أدخل 6 أرقام صحيحة",
+                                Toast.LENGTH_SHORT).show();
+                        showPin();
+                    }
+                })
                 .show();
     }
 
     private void openSchools() {
         new SchoolManager(this).showSchools();
-    }
-
-    private void msg(String message) {
-        Toast.makeText(
-                this,
-                message,
-                Toast.LENGTH_SHORT
-        ).show();
     }
 }
