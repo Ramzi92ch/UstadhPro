@@ -3,71 +3,60 @@ package com.ustadhpro.app;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.util.Base64;
 
 import java.security.SecureRandom;
+import java.security.spec.KeySpec;
+import java.util.Arrays;
+
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
 public class PinManager {
 
-    private static final String PREFS = "ustadhpro_security";
-    private static final String HASH = "pin_hash";
-    private static final String SALT = "pin_salt";
+    private static final String PREFS = "UstadhProSecurity";
+    private static final String SALT_KEY = "pin_salt";
+    private static final String HASH_KEY = "pin_hash";
 
-    private static final int ITERATIONS = 120000;
-    private static final int KEY_LENGTH = 256;
-
-    private final SharedPreferences preferences;
+    private final SharedPreferences prefs;
 
     public PinManager(Context context) {
-        preferences = context.getSharedPreferences(
-                PREFS, Context.MODE_PRIVATE
-        );
+        prefs = context.getSharedPreferences(
+                PREFS, Context.MODE_PRIVATE);
     }
 
     public boolean hasPin() {
-        return preferences.contains(HASH)
-                && preferences.contains(SALT);
+        return prefs.contains(HASH_KEY)
+                && prefs.contains(SALT_KEY);
     }
 
     public boolean setPin(String pin) {
-        if (pin == null || !pin.matches("\\d{4,8}")) {
-            return false;
-        }
+        if (!validPin(pin)) return false;
 
-        try {
-            byte[] salt = new byte[16];
-            new SecureRandom().nextBytes(salt);
+        byte[] salt = new byte[16];
+        new SecureRandom().nextBytes(salt);
 
-            String hash = hashPin(pin, salt);
+        byte[] hash = hashPin(pin, salt);
+        if (hash == null) return false;
 
-            return preferences.edit()
-                    .putString(HASH, hash)
-                    .putString(SALT, Base64.encodeToString(
-                            salt, Base64.NO_WRAP))
-                    .commit();
-
-        } catch (Exception e) {
-            return false;
-        }
+        return prefs.edit()
+                .putString(SALT_KEY, toHex(salt))
+                .putString(HASH_KEY, toHex(hash))
+                .commit();
     }
 
     public boolean verifyPin(String pin) {
-        if (pin == null || !hasPin()) {
-            return false;
-        }
+        if (!hasPin() || pin == null) return false;
 
         try {
-            byte[] salt = Base64.decode(
-                    preferences.getString(SALT, ""),
-                    Base64.NO_WRAP
-            );
+            byte[] salt = fromHex(prefs.getString(SALT_KEY, ""));
+            byte[] savedHash = fromHex(
+                    prefs.getString(HASH_KEY, ""));
 
-            String savedHash = preferences.getString(HASH, "");
-            String enteredHash = hashPin(pin, salt);
+            byte[] enteredHash = hashPin(pin, salt);
 
-            return constantTimeEquals(savedHash, enteredHash);
+            if (enteredHash == null) return false;
+
+            return Arrays.equals(savedHash, enteredHash);
 
         } catch (Exception e) {
             return false;
@@ -75,67 +64,66 @@ public class PinManager {
     }
 
     public boolean changePin(String oldPin, String newPin) {
-        if (!verifyPin(oldPin)) {
-            return false;
-        }
-
+        if (!verifyPin(oldPin)) return false;
         return setPin(newPin);
     }
 
-    public boolean removePin(String pin) {
-        if (!verifyPin(pin)) {
-            return false;
-        }
-
-        return preferences.edit()
-                .remove(HASH)
-                .remove(SALT)
-                .commit();
+    public void removePin() {
+        prefs.edit()
+                .remove(SALT_KEY)
+                .remove(HASH_KEY)
+                .apply();
     }
 
-    private String hashPin(String pin, byte[] salt)
-            throws Exception {
+    private boolean validPin(String pin) {
+        return pin != null
+                && pin.matches("[0-9]{4,8}");
+    }
 
-        PBEKeySpec spec = new PBEKeySpec(
-                pin.toCharArray(),
-                salt,
-                ITERATIONS,
-                KEY_LENGTH
-        );
-
+    private byte[] hashPin(String pin, byte[] salt) {
         try {
-            SecretKeyFactory factory =
-                    SecretKeyFactory.getInstance(
-                            "PBKDF2WithHmacSHA256"
-                    );
-
-            byte[] result = factory.generateSecret(spec)
-                    .getEncoded();
-
-            return Base64.encodeToString(
-                    result, Base64.NO_WRAP
+            KeySpec spec = new PBEKeySpec(
+                    pin.toCharArray(),
+                    salt,
+                    120000,
+                    256
             );
 
-        } finally {
-            spec.clearPassword();
+            SecretKeyFactory factory =
+                    SecretKeyFactory.getInstance(
+                            "PBKDF2WithHmacSHA256");
+
+            return factory.generateSecret(spec).getEncoded();
+
+        } catch (Exception e) {
+            return null;
         }
     }
 
-    private boolean constantTimeEquals(String a, String b) {
-        if (a == null || b == null) return false;
+    private String toHex(byte[] data) {
+        StringBuilder result = new StringBuilder();
 
-        byte[] x = a.getBytes();
-        byte[] y = b.getBytes();
-
-        if (x.length != y.length) return false;
-
-        int difference = 0;
-
-        for (int i = 0; i < x.length; i++) {
-            difference |= x[i] ^ y[i];
+        for (byte b : data) {
+            result.append(String.format("%02x", b & 0xff));
         }
 
-        return difference == 0;
+        return result.toString();
+    }
+
+    private byte[] fromHex(String value) {
+        if (value == null || value.isEmpty()
+                || value.length() % 2 != 0) {
+            throw new IllegalArgumentException("Invalid data");
+        }
+
+        byte[] result = new byte[value.length() / 2];
+
+        for (int i = 0; i < result.length; i++) {
+            int index = i * 2;
+            result[i] = (byte) Integer.parseInt(
+                    value.substring(index, index + 2), 16);
+        }
+
+        return result;
     }
 }
-
