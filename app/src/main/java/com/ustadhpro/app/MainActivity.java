@@ -4,6 +4,7 @@ package com.ustadhpro.app;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.InputFilter;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -17,19 +18,22 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.content.ContentValues;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
-import java.util.Locale;
-
 public class MainActivity extends AppCompatActivity {
 
     private DatabaseHelper helper;
+    private PinManager pinManager;
     private LinearLayout layout;
+
     private int schoolId = -1;
     private int groupId = -1;
     private int studentId = -1;
+
     private String schoolName = "";
     private String groupName = "";
+
+    private boolean authenticated = false;
+    private boolean lockOnReturn = false;
+    private boolean pinDialogShowing = false;
 
     private final String[] levels = {
             "ثانية متوسط",
@@ -42,10 +46,192 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
 
         helper = new DatabaseHelper(this);
-        showSchools();
+        pinManager = new PinManager(this);
+
+        showPinGate();
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+
+        if (lockOnReturn && authenticated) {
+            authenticated = false;
+            lockOnReturn = false;
+            showPinGate();
+        }
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+
+        if (authenticated) {
+            lockOnReturn = true;
+        }
+    }
+
+    // =========================
+    // حماية التطبيق PIN
+    // =========================
+
+    private void showPinGate() {
+
+        if (pinDialogShowing || authenticated) {
+            return;
+        }
+
+        pinDialogShowing = true;
+
+        if (!pinManager.hasPin()) {
+            createFirstPin();
+        } else {
+            enterPin();
+        }
+    }
+
+    private EditText pinField(String hint) {
+        EditText input = new EditText(this);
+        input.setHint(hint);
+        input.setInputType(
+                InputType.TYPE_CLASS_NUMBER |
+                InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        );
+        input.setFilters(new InputFilter[]{
+                new InputFilter.LengthFilter(6)
+        });
+        return input;
+    }
+
+    private void createFirstPin() {
+
+        EditText first = pinField("أدخل رمز PIN الجديد");
+        EditText second = pinField("أعد إدخال الرمز للتأكيد");
+
+        LinearLayout box = dialogBox(first, second);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("إنشاء رمز الحماية")
+                .setMessage("أنشئ رمزاً سرياً مكوناً من 6 أرقام")
+                .setView(box)
+                .setPositiveButton("حفظ", null)
+                .setCancelable(false)
+                .create();
+
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(v -> {
+
+                        String pin1 = first.getText().toString();
+                        String pin2 = second.getText().toString();
+
+                        if (!pin1.matches("[0-9]{6}")) {
+                            toast("يجب أن يتكون الرمز من 6 أرقام");
+                            return;
+                        }
+
+                        if (!pin1.equals(pin2)) {
+                            toast("الرمزان غير متطابقين");
+                            return;
+                        }
+
+                        if (pinManager.setPin(pin1)) {
+                            authenticated = true;
+                            pinDialogShowing = false;
+                            dialog.dismiss();
+                            toast("تم إنشاء رمز الحماية");
+                            showSchools();
+                        } else {
+                            toast("تعذر إنشاء الرمز");
+                        }
+                    });
+        });
+
+        dialog.show();
+    }
+
+    private void enterPin() {
+
+        EditText input = pinField("أدخل رمز PIN");
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Ustadh Pro")
+                .setMessage("أدخل رمز الحماية للدخول")
+                .setView(dialogBox(input))
+                .setPositiveButton("دخول", null)
+                .setCancelable(false)
+                .create();
+
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(v -> {
+
+                        String pin = input.getText().toString();
+
+                        if (pinManager.verifyPin(pin)) {
+                            authenticated = true;
+                            pinDialogShowing = false;
+                            dialog.dismiss();
+                            showSchools();
+                        } else {
+                            input.setText("");
+                            toast("رمز PIN غير صحيح");
+                        }
+                    });
+        });
+
+        dialog.show();
+    }
+
+    private void changePin() {
+
+        EditText oldPin = pinField("رمز PIN الحالي");
+        EditText newPin = pinField("رمز PIN الجديد");
+        EditText confirmPin = pinField("تأكيد الرمز الجديد");
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("تغيير رمز الحماية")
+                .setView(dialogBox(oldPin, newPin, confirmPin))
+                .setPositiveButton("تغيير", null)
+                .setNegativeButton("إلغاء", null)
+                .create();
+
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(v -> {
+
+                        String oldValue = oldPin.getText().toString();
+                        String newValue = newPin.getText().toString();
+                        String confirmValue = confirmPin.getText().toString();
+
+                        if (!newValue.matches("[0-9]{6}")) {
+                            toast("الرمز الجديد يجب أن يتكون من 6 أرقام");
+                            return;
+                        }
+
+                        if (!newValue.equals(confirmValue)) {
+                            toast("تأكيد الرمز غير مطابق");
+                            return;
+                        }
+
+                        if (pinManager.changePin(oldValue, newValue)) {
+                            toast("تم تغيير رمز الحماية");
+                            dialog.dismiss();
+                        } else {
+                            toast("رمز PIN الحالي غير صحيح");
+                        }
+                    });
+        });
+
+        dialog.show();
+    }
+
+    // =========================
+    // الواجهة العامة
+    // =========================
+
     private void setupScreen(String title) {
+
         layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setPadding(24, 24, 24, 24);
@@ -54,33 +240,43 @@ public class MainActivity extends AppCompatActivity {
         heading.setText(title);
         heading.setTextSize(23);
         heading.setPadding(0, 10, 0, 25);
-        layout.addView(heading);
 
+        layout.addView(heading);
         setContentView(layout);
     }
 
     private void addButton(String text, Runnable action) {
+
         Button button = new Button(this);
         button.setText(text);
         button.setOnClickListener(v -> action.run());
+
         layout.addView(button);
     }
 
     private void addText(String text) {
+
         TextView view = new TextView(this);
         view.setText(text);
         view.setTextSize(17);
         view.setPadding(5, 12, 5, 12);
+
         layout.addView(view);
     }
 
     private void showSchools() {
+
         setupScreen("Ustadh Pro\nالأستاذ شرفاوي رمزي للرياضيات");
 
         SQLiteDatabase db = helper.getReadableDatabase();
-        Cursor c = db.rawQuery("SELECT id,name FROM schools", null);
+
+        Cursor c = db.rawQuery(
+                "SELECT id,name FROM schools",
+                null
+        );
 
         while (c.moveToNext()) {
+
             int id = c.getInt(0);
             String name = c.getString(1);
 
@@ -92,9 +288,12 @@ public class MainActivity extends AppCompatActivity {
         }
 
         c.close();
+
+        addButton("تغيير رمز الحماية PIN", this::changePin);
     }
 
     private void showLevels() {
+
         setupScreen(schoolName);
 
         for (String level : levels) {
@@ -105,16 +304,25 @@ public class MainActivity extends AppCompatActivity {
         addButton("رجوع", this::showSchools);
     }
 
+    // =========================
+    // الأفواج الجماعية
+    // =========================
+
     private void showGroups(String level) {
+
         setupScreen(level);
 
-        SQLiteDatabase db = helper.getReadableDatabase();
-
-        Cursor c = db.rawQuery(
-                "SELECT id,group_name FROM groups_table WHERE school_id=? AND level=?",
-                new String[]{String.valueOf(schoolId), level});
+        Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT id,group_name FROM groups_table " +
+                "WHERE school_id=? AND level=?",
+                new String[]{
+                        String.valueOf(schoolId),
+                        level
+                }
+        );
 
         while (c.moveToNext()) {
+
             int id = c.getInt(0);
             String name = c.getString(1);
 
@@ -132,13 +340,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void createGroup(String level) {
-        EditText input = new EditText(this);
-        input.setHint("اسم الفوج");
+
+        EditText input = field("اسم الفوج", InputType.TYPE_CLASS_TEXT);
 
         new AlertDialog.Builder(this)
                 .setTitle("إنشاء فوج جديد")
                 .setView(input)
                 .setPositiveButton("حفظ", (d, w) -> {
+
                     String name = input.getText().toString().trim();
 
                     if (name.isEmpty()) {
@@ -166,6 +375,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showGroupDetails() {
+
         setupScreen(groupName);
 
         addButton("تسجيل حصة جماعية", this::addGroupSession);
@@ -174,10 +384,11 @@ public class MainActivity extends AppCompatActivity {
         addButton("سجل الحصص والمداخيل", this::showGroupSessions);
         addButton("تسجيل مبلغ مدفوع", this::addGroupPayment);
         addButton("عرض المدفوعات", this::showGroupPayments);
-        addButton("رجوع", () -> showLevels());
+        addButton("رجوع", this::showLevels);
     }
 
     private void addGroupSession() {
+
         EditText date = field("التاريخ (مثال 2026-12-20)", InputType.TYPE_CLASS_TEXT);
         EditText present = field("عدد الحاضرين", InputType.TYPE_CLASS_NUMBER);
         EditText price = field("سعر التلميذ بالدينار", InputType.TYPE_CLASS_NUMBER);
@@ -185,13 +396,13 @@ public class MainActivity extends AppCompatActivity {
         EditText end = field("وقت النهاية (اختياري)", InputType.TYPE_CLASS_TEXT);
         EditText notes = field("ملاحظات (اختياري)", InputType.TYPE_CLASS_TEXT);
 
-        LinearLayout box = dialogBox(date, present, price, start, end, notes);
-
         new AlertDialog.Builder(this)
                 .setTitle("تسجيل حصة جماعية")
-                .setView(box)
+                .setView(dialogBox(date, present, price, start, end, notes))
                 .setPositiveButton("حفظ", (d, w) -> {
+
                     try {
+
                         String sessionDate = date.getText().toString().trim();
                         int count = Integer.parseInt(present.getText().toString());
                         double amount = Double.parseDouble(price.getText().toString());
@@ -214,10 +425,12 @@ public class MainActivity extends AppCompatActivity {
                                 .insert("group_sessions", null, values);
 
                         if (result != -1) {
-                            toast("تم حفظ الحصة. المداخيل: " + (count * amount) + " دج");
+                            toast("تم حفظ الحصة. المداخيل: " +
+                                    (count * amount) + " دج");
                         } else {
                             toast("تعذر حفظ الحصة");
                         }
+
                     } catch (Exception e) {
                         toast("أدخل عدد الحاضرين والسعر بشكل صحيح");
                     }
@@ -227,13 +440,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void addStudent() {
-        EditText input = new EditText(this);
-        input.setHint("اسم التلميذ");
+
+        EditText input = field("اسم التلميذ", InputType.TYPE_CLASS_TEXT);
 
         new AlertDialog.Builder(this)
                 .setTitle("إضافة تلميذ")
                 .setView(input)
                 .setPositiveButton("حفظ", (d, w) -> {
+
                     String name = input.getText().toString().trim();
 
                     if (name.isEmpty()) {
@@ -242,6 +456,7 @@ public class MainActivity extends AppCompatActivity {
                     }
 
                     SQLiteDatabase db = helper.getWritableDatabase();
+
                     ContentValues student = new ContentValues();
                     student.put("school_id", schoolId);
                     student.put("name", name);
@@ -266,40 +481,48 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showGroupStudents() {
+
         setupScreen("تلاميذ " + groupName);
 
         Cursor c = helper.getReadableDatabase().rawQuery(
                 "SELECT s.id,s.name FROM students s " +
                 "INNER JOIN group_students gs ON s.id=gs.student_id " +
                 "WHERE gs.group_id=?",
-                new String[]{String.valueOf(groupId)});
+                new String[]{String.valueOf(groupId)}
+        );
 
         while (c.moveToNext()) {
             addText(c.getString(1));
         }
 
         c.close();
+
         addButton("رجوع", this::showGroupDetails);
     }
 
     private void showGroupSessions() {
+
         setupScreen("حصص " + groupName);
 
         Cursor c = helper.getReadableDatabase().rawQuery(
                 "SELECT session_date,present_count,price_per_student " +
                 "FROM group_sessions WHERE group_id=? ORDER BY id DESC",
-                new String[]{String.valueOf(groupId)});
+                new String[]{String.valueOf(groupId)}
+        );
 
         double total = 0;
 
         while (c.moveToNext()) {
+
             String date = c.getString(0);
             int count = c.getInt(1);
             double price = c.getDouble(2);
             double income = count * price;
+
             total += income;
 
-            addText(date + "\nالحضور: " + count +
+            addText(date +
+                    "\nالحضور: " + count +
                     "\nسعر التلميذ: " + price +
                     "\nمداخيل الحصة: " + income + " دج");
         }
@@ -307,20 +530,22 @@ public class MainActivity extends AppCompatActivity {
         c.close();
 
         addText("مجموع المداخيل: " + total + " دج");
+
         addButton("رجوع", this::showGroupDetails);
     }
 
     private void addGroupPayment() {
-        EditText amount = field("المبلغ المدفوع بالدينار", InputType.TYPE_CLASS_NUMBER);
-        EditText date = field("تاريخ الدفع (مثال 2026-12-20)", InputType.TYPE_CLASS_TEXT);
 
-        LinearLayout box = dialogBox(amount, date);
+        EditText amount = field("المبلغ المدفوع بالدينار", InputType.TYPE_CLASS_NUMBER);
+        EditText date = field("تاريخ الدفع", InputType.TYPE_CLASS_TEXT);
 
         new AlertDialog.Builder(this)
                 .setTitle("تسجيل دفع")
-                .setView(box)
+                .setView(dialogBox(amount, date))
                 .setPositiveButton("حفظ", (d, w) -> {
+
                     try {
+
                         double value = Double.parseDouble(amount.getText().toString());
                         String paymentDate = date.getText().toString().trim();
 
@@ -334,10 +559,15 @@ public class MainActivity extends AppCompatActivity {
                         values.put("amount", value);
                         values.put("payment_date", paymentDate);
 
-                        helper.getWritableDatabase().insert(
-                                "group_payments", null, values);
+                        long result = helper.getWritableDatabase()
+                                .insert("group_payments", null, values);
 
-                        toast("تم تسجيل الدفع");
+                        if (result != -1) {
+                            toast("تم تسجيل الدفع");
+                        } else {
+                            toast("تعذر تسجيل الدفع");
+                        }
+
                     } catch (Exception e) {
                         toast("أدخل مبلغاً صحيحاً");
                     }
@@ -347,36 +577,49 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showGroupPayments() {
+
         setupScreen("مدفوعات " + groupName);
 
         Cursor c = helper.getReadableDatabase().rawQuery(
                 "SELECT payment_date,amount FROM group_payments " +
                 "WHERE group_id=? ORDER BY id DESC",
-                new String[]{String.valueOf(groupId)});
+                new String[]{String.valueOf(groupId)}
+        );
 
         double total = 0;
 
         while (c.moveToNext()) {
+
             String date = c.getString(0);
             double amount = c.getDouble(1);
+
             total += amount;
+
             addText(date + " : " + amount + " دج");
         }
 
         c.close();
 
         addText("مجموع المدفوعات: " + total + " دج");
+
         addButton("رجوع", this::showGroupDetails);
     }
 
+    // =========================
+    // الحصص الفردية
+    // =========================
+
     private void showIndividualStudents() {
+
         setupScreen("الحصص الفردية - " + schoolName);
 
         Cursor c = helper.getReadableDatabase().rawQuery(
                 "SELECT id,name FROM students WHERE school_id=? ORDER BY name",
-                new String[]{String.valueOf(schoolId)});
+                new String[]{String.valueOf(schoolId)}
+        );
 
         while (c.moveToNext()) {
+
             int id = c.getInt(0);
             String name = c.getString(1);
 
@@ -393,13 +636,14 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void addIndividualStudent() {
-        EditText input = new EditText(this);
-        input.setHint("اسم التلميذ");
+
+        EditText input = field("اسم التلميذ", InputType.TYPE_CLASS_TEXT);
 
         new AlertDialog.Builder(this)
                 .setTitle("تلميذ جديد")
                 .setView(input)
                 .setPositiveButton("حفظ", (d, w) -> {
+
                     String name = input.getText().toString().trim();
 
                     if (name.isEmpty()) {
@@ -426,6 +670,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showIndividualDetails(String name) {
+
         setupScreen("التلميذ: " + name);
 
         addButton("تسجيل حصة فردية", this::addIndividualSession);
@@ -435,7 +680,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void addIndividualSession() {
-        EditText date = field("التاريخ (مثال 2026-12-20)", InputType.TYPE_CLASS_TEXT);
+
+        EditText date = field("التاريخ", InputType.TYPE_CLASS_TEXT);
         EditText amount = field("مبلغ الحصة بالدينار", InputType.TYPE_CLASS_NUMBER);
         EditText notes = field("ملاحظات", InputType.TYPE_CLASS_TEXT);
 
@@ -443,14 +689,16 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle("حصة فردية")
                 .setView(dialogBox(date, amount, notes))
                 .setPositiveButton("حفظ", (d, w) -> {
+
                     try {
+
                         String sessionDate = date.getText().toString().trim();
                         double value = Double.parseDouble(amount.getText().toString());
 
                         if (sessionDate.isEmpty() || value <= 0) {
                             toast("تحقق من البيانات");
                             return;
-                        }
+         }
 
                         ContentValues values = new ContentValues();
                         values.put("student_id", studentId);
@@ -458,10 +706,15 @@ public class MainActivity extends AppCompatActivity {
                         values.put("amount", value);
                         values.put("notes", notes.getText().toString());
 
-                        helper.getWritableDatabase().insert(
-                                "individual_sessions", null, values);
+                        long result = helper.getWritableDatabase()
+                                .insert("individual_sessions", null, values);
 
-                        toast("تم تسجيل الحصة");
+                        if (result != -1) {
+                            toast("تم تسجيل الحصة");
+                        } else {
+                            toast("تعذر تسجيل الحصة");
+                        }
+
                     } catch (Exception e) {
                         toast("أدخل مبلغاً صحيحاً");
                     }
@@ -471,14 +724,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void addIndividualPayment() {
+
         EditText amount = field("المبلغ المدفوع بالدينار", InputType.TYPE_CLASS_NUMBER);
-        EditText date = field("تاريخ الدفع (مثال 2026-12-20)", InputType.TYPE_CLASS_TEXT);
+        EditText date = field("تاريخ الدفع", InputType.TYPE_CLASS_TEXT);
 
         new AlertDialog.Builder(this)
                 .setTitle("تسجيل دفعة")
                 .setView(dialogBox(amount, date))
                 .setPositiveButton("حفظ", (d, w) -> {
+
                     try {
+
                         double value = Double.parseDouble(amount.getText().toString());
                         String paymentDate = date.getText().toString().trim();
 
@@ -492,10 +748,15 @@ public class MainActivity extends AppCompatActivity {
                         values.put("amount", value);
                         values.put("payment_date", paymentDate);
 
-                        helper.getWritableDatabase().insert(
-                                "individual_payments", null, values);
+                        long result = helper.getWritableDatabase()
+                                .insert("individual_payments", null, values);
 
-                        toast("تم تسجيل الدفعة");
+                        if (result != -1) {
+                            toast("تم تسجيل الدفعة");
+                        } else {
+                            toast("تعذر تسجيل الدفعة");
+                        }
+
                     } catch (Exception e) {
                         toast("أدخل مبلغاً صحيحاً");
                     }
@@ -504,62 +765,62 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
+    // يعرض الملخص المالي فقط دون تفاصيل تواريخ الدفعات
     private void showIndividualHistory() {
+
         setupScreen("السجل المالي");
 
         SQLiteDatabase db = helper.getReadableDatabase();
 
         Cursor sessions = db.rawQuery(
-                "SELECT session_date,amount FROM individual_sessions " +
-                "WHERE student_id=? ORDER BY id DESC",
-                new String[]{String.valueOf(studentId)});
+                "SELECT COALESCE(SUM(amount),0) " +
+                "FROM individual_sessions WHERE student_id=?",
+                new String[]{String.valueOf(studentId)}
+        );
 
         double due = 0;
 
-        addText("الحصص:");
-
-        while (sessions.moveToNext()) {
-            String date = sessions.getString(0);
-            double amount = sessions.getDouble(1);
-            due += amount;
-            addText(date + " : " + amount + " دج");
+        if (sessions.moveToFirst()) {
+            due = sessions.getDouble(0);
         }
 
         sessions.close();
 
         Cursor payments = db.rawQuery(
-                "SELECT payment_date,amount FROM individual_payments " +
-                "WHERE student_id=? ORDER BY id DESC",
-                new String[]{String.valueOf(studentId)});
+                "SELECT COALESCE(SUM(amount),0) " +
+                "FROM individual_payments WHERE student_id=?",
+                new String[]{String.valueOf(studentId)}
+        );
 
         double paid = 0;
 
-        addText("الدفعات:");
-
-        while (payments.moveToNext()) {
-            String date = payments.getString(0);
-            double amount = payments.getDouble(1);
-            paid += amount;
-            addText(date + " : " + amount + " دج");
+        if (payments.moveToFirst()) {
+            paid = payments.getDouble(0);
         }
 
         payments.close();
-
-        addText("المستحق: " + due + " دج");
-        addText("المدفوع: " + paid + " دج");
+        addText("مجموع المستحق: " + due + " دج");
+        addText("مجموع المدفوع: " + paid + " دج");
         addText("المتبقي: " + (due - paid) + " دج");
 
         addButton("رجوع", () -> showIndividualDetails(""));
     }
 
+    // =========================
+    // أدوات مساعدة
+    // =========================
+
     private EditText field(String hint, int type) {
+
         EditText input = new EditText(this);
         input.setHint(hint);
         input.setInputType(type);
+
         return input;
     }
 
     private LinearLayout dialogBox(EditText... fields) {
+
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(25, 10, 25, 5);
