@@ -35,65 +35,55 @@ public class BackupHelper {
         );
 
         if (!directory.exists() && !directory.mkdirs()) {
-            throw new IOException("تعذر إنشاء مجلد النسخ الاحتياطي");
+            throw new IOException("تعذر إنشاء مجلد النسخ");
         }
 
-        File backup = new File(
-                directory,
-                "UstadhPro_Backup_" +
-                System.currentTimeMillis() + ".db"
-        );
+        File backup = new File(directory,
+                "Backup_" + System.currentTimeMillis() + ".db");
 
         copyFile(source, backup);
-
         return backup;
     }
 
     public void restoreBackup(File backup) throws IOException {
         if (backup == null || !backup.exists()) {
-            throw new IOException("ملف النسخة الاحتياطية غير موجود");
+            throw new IOException("النسخة غير موجودة");
         }
 
-        File source = context.getDatabasePath(DATABASE_NAME);
-
-        SQLiteDatabase existing =
-                SQLiteDatabase.openDatabase(
-                        source.getPath(),
-                        null,
-                        SQLiteDatabase.OPEN_READWRITE
-                );
-
-        existing.close();
-
         File temporary = new File(
-                context.getFilesDir(),
-                "restore_temp.db"
+                context.getFilesDir(), "restore_temp.db"
         );
 
         copyFile(backup, temporary);
 
-        SQLiteDatabase check =
-                SQLiteDatabase.openDatabase(
-                        temporary.getPath(),
-                        null,
-                        SQLiteDatabase.OPEN_READONLY
-                );
+        SQLiteDatabase check = SQLiteDatabase.openDatabase(
+                temporary.getPath(), null,
+                SQLiteDatabase.OPEN_READONLY
+        );
 
+        int version;
         try {
-            if (!check.getVersionEquals(1)) {
-                throw new IOException("إصدار قاعدة البيانات غير متوافق");
-            }
+            version = check.getVersion();
         } finally {
             check.close();
         }
 
-        File wal = new File(source.getPath() + "-wal");
-        File shm = new File(source.getPath() + "-shm");
+        if (version != 1) {
+            temporary.delete();
+            throw new IOException("إصدار النسخة غير متوافق");
+        }
 
-        if (wal.exists()) wal.delete();
-        if (shm.exists()) shm.delete();
+        context.deleteDatabase(DATABASE_NAME);
 
-        copyFile(temporary, source);
+        File destination = context.getDatabasePath(DATABASE_NAME);
+
+        if (!destination.getParentFile().exists()
+                && !destination.getParentFile().mkdirs()) {
+            temporary.delete();
+            throw new IOException("تعذر تجهيز مجلد قاعدة البيانات");
+        }
+
+        copyFile(temporary, destination);
         temporary.delete();
     }
 
