@@ -6,461 +6,396 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.text.InputType;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
+import android.text.InputType;
 
 public class GroupManager {
 
     private final Context context;
     private final DatabaseHelper helper;
-    private long groupId = -1;
-    private String groupName = "";
+    private final long schoolId;
+    private final String level;
 
-    public GroupManager(Context context) {
+    private long groupId;
+    private String groupName;
+
+    private final int navy = Color.rgb(16, 31, 60);
+    private final int gold = Color.rgb(210, 173, 101);
+
+    public GroupManager(Context context, long schoolId, String level) {
         this.context = context;
+        this.schoolId = schoolId;
+        this.level = level;
         helper = new DatabaseHelper(context);
     }
 
-    public void showGroupMenu(String label, String level) {
-        String name = label;
-        int separator = label.lastIndexOf(" - ");
+    public void showGroups() {
 
-        if (separator >= 0)
-            name = label.substring(separator + 3);
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(1);
+        root.setPadding(25, 25, 25, 25);
+        root.setBackgroundColor(Color.rgb(245, 247, 251));
+
+        TextView title = new TextView(context);
+        title.setText(level);
+        title.setTextSize(24);
+        title.setTextColor(navy);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
 
         Cursor c = helper.getReadableDatabase().query(
-            "groups_table",
-            new String[]{"id", "group_name"},
-            "group_name=? AND level=?",
-            new String[]{name, level},
-            null, null, "id", "1"
+                "groups_table",
+                new String[]{"id", "group_name"},
+                "school_id=? AND level=?",
+                new String[]{
+                        String.valueOf(schoolId),
+                        level
+                },
+                null, null, "id DESC"
         );
 
-        if (c.moveToFirst()) {
-            groupId = c.getLong(0);
-            groupName = c.getString(1);
+        while (c.moveToNext()) {
+
+            long id = c.getLong(0);
+            String name = c.getString(1);
+
+            Button button = new Button(context);
+            button.setText(name);
+            button.setTextSize(18);
+            button.setTextColor(navy);
+            button.setOnClickListener(v -> {
+                groupId = id;
+                groupName = name;
+                showGroupMenu();
+            });
+
+            root.addView(button);
         }
+
         c.close();
 
-        if (groupId == -1) {
-            message("تعذر العثور على الفوج");
-            return;
-        }
-        showMenu();
+        Button add = new Button(context);
+        add.setText("＋ إضافة فوج");
+        add.setTextColor(Color.WHITE);
+        add.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(navy)
+        );
+        add.setOnClickListener(v -> addGroup());
+        root.addView(add);
+
+        android.widget.ScrollView scroll =
+                new android.widget.ScrollView(context);
+        scroll.addView(root);
+
+        ((android.app.Activity) context).setContentView(scroll);
     }
 
-    public void showGroupMenu(long id, String name) {
-        groupId = id;
-        groupName = name;
-        showMenu();
+    private void addGroup() {
+
+        EditText input = new EditText(context);
+        input.setHint("اسم الفوج");
+
+        new AlertDialog.Builder(context)
+                .setTitle("إضافة فوج جديد")
+                .setView(input)
+                .setPositiveButton("حفظ", (d, w) -> {
+
+                    String name = input.getText().toString().trim();
+
+                    if (name.isEmpty()) {
+                        msg("أدخل اسم الفوج");
+                        return;
+                    }
+
+                    ContentValues values = new ContentValues();
+                    values.put("school_id", schoolId);
+                    values.put("level", level);
+                    values.put("group_name", name);
+
+                    long result = helper.getWritableDatabase()
+                            .insert("groups_table", null, values);
+
+                    msg(result != -1
+                            ? "تمت إضافة الفوج"
+                            : "تعذر إضافة الفوج");
+
+                    showGroups();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
-    private void showMenu() {
+    private void showGroupMenu() {
+
         String[] options = {
-            "تسجيل حصة جماعية",
-            "سجل الحصص والمداخيل",
-            "تعديل أو حذف حصة",
-            "تسجيل دفعة",
-            "تعديل أو حذف دفعة",
-            "الملخص المالي"
+                "لوحة الفوج",
+                "تسجيل حصة جديدة",
+                "سجل الحصص",
+                "الملخص المالي"
         };
 
         new AlertDialog.Builder(context)
-            .setTitle("الفوج: " + groupName)
-            .setItems(options, (d, w) -> {
-                switch (w) {
-                    case 0: addSession(); break;
-                    case 1: showSessions(); break;
-                    case 2: chooseSessionToManage(); break;
-                    case 3: addPayment(); break;
-                    case 4:
-                        new GroupPaymentManager(context, groupId)
-                            .showMenu();
-                        break;
-                    case 5: showFinancialSummary(); break;
-                }
-            })
-            .setNegativeButton("رجوع", null)
-            .show();
+                .setTitle(groupName)
+                .setItems(options, (d, w) -> {
+
+                    if (w == 0) showDashboard();
+                    if (w == 1) addSession();
+                    if (w == 2) showSessions();
+                    if (w == 3) showSummary();
+
+                })
+                .setNegativeButton("رجوع", (d, w) -> showGroups())
+                .show();
     }
 
-    private EditText field(String hint, boolean number) {
-        EditText e = new EditText(context);
-        e.setHint(hint);
-        e.setSingleLine(true);
-        if (number) {
-            e.setInputType(
-                InputType.TYPE_CLASS_NUMBER |
-                InputType.TYPE_NUMBER_FLAG_DECIMAL
-            );
+    private void showDashboard() {
+
+        SQLiteDatabase db = helper.getReadableDatabase();
+
+        Cursor c = db.rawQuery(
+                "SELECT COUNT(*), " +
+                "COALESCE(SUM(present_count),0), " +
+                "COALESCE(SUM(present_count*price_per_student),0) " +
+                "FROM group_sessions WHERE group_id=?",
+                new String[]{String.valueOf(groupId)}
+        );
+
+        int sessions = 0;
+        int students = 0;
+        double income = 0;
+
+        if (c.moveToFirst()) {
+            sessions = c.getInt(0);
+            students = c.getInt(1);
+            income = c.getDouble(2);
         }
-        return e;
-    }
+        c.close();
 
-    private LinearLayout createLayout() {
-        LinearLayout l = new LinearLayout(context);
-        l.setOrientation(1);
-        l.setPadding(30, 10, 30, 5);
-        return l;
+        TextView view = new TextView(context);
+        view.setText(
+                "المؤسسة: " + schoolId +
+                "\nالمستوى: " + level +
+                "\nالفوج: " + groupName +
+                "\n\nعدد الحصص: " + sessions +
+                "\nمجموع الحضور: " + students +
+                "\nمجموع المداخيل: " + income + " دج"
+        );
+        view.setTextSize(19);
+        view.setTextColor(navy);
+        view.setPadding(30, 30, 30, 30);
+
+        new AlertDialog.Builder(context)
+                .setTitle("لوحة الفوج")
+                .setView(view)
+                .setPositiveButton("رجوع", (d, w) -> showGroupMenu())
+                .show();
     }
 
     private void addSession() {
-        LinearLayout l = createLayout();
 
-        EditText date = field("التاريخ مثال 2026-12-20", false);
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(1);
+        box.setPadding(25, 10, 25, 10);
+
+        EditText date = field("التاريخ yyyy-MM-dd", false);
         EditText start = field("وقت البداية", false);
         EditText end = field("وقت النهاية", false);
-        EditText count = field("عدد الحاضرين", true);
-        EditText price = field("سعر التلميذ", true);
+        EditText present = field("عدد الحاضرين", true);
+        EditText price = field("سعر التلميذ الواحد", true);
         EditText notes = field("ملاحظات", false);
 
-        l.addView(date);
-        l.addView(start);
-        l.addView(end);
-        l.addView(count);
-        l.addView(price);
-        l.addView(notes);
+        box.addView(date);
+        box.addView(start);
+        box.addView(end);
+        box.addView(present);
+        box.addView(price);
+        box.addView(notes);
 
         new AlertDialog.Builder(context)
-            .setTitle("تسجيل حصة جماعية")
-            .setView(l)
-            .setPositiveButton("حفظ", (d, w) -> {
-                try {
-                    String day = date.getText().toString().trim();
-                    String n = count.getText().toString().trim();
-                    String p = price.getText().toString().trim();
+                .setTitle("تسجيل حصة جديدة")
+                .setView(box)
+                .setPositiveButton("حفظ", (d, w) -> {
 
-                    if (day.isEmpty() || n.isEmpty() || p.isEmpty()) {
-                        message("أدخل البيانات المطلوبة");
-                        return;
+                    try {
+                        String day = date.getText().toString().trim();
+                        String countText = present.getText().toString().trim();
+                        String priceText = price.getText().toString().trim();
+
+                        if (day.isEmpty() || countText.isEmpty()
+                                || priceText.isEmpty()) {
+                            msg("أكمل البيانات المطلوبة");
+                            return;
+                        }
+
+                        int count = Integer.parseInt(countText);
+                        double amount = Double.parseDouble(priceText);
+
+                        if (count < 0 || amount < 0) {
+                            msg("تحقق من العدد والسعر");
+                            return;
+                        }
+
+                        SQLiteDatabase db = helper.getWritableDatabase();
+
+                        Cursor c = db.rawQuery(
+                                "SELECT COALESCE(MAX(session_number),0)+1 " +
+                                "FROM group_sessions WHERE group_id=?",
+                                new String[]{String.valueOf(groupId)}
+                        );
+
+                        int number = 1;
+                        if (c.moveToFirst()) number = c.getInt(0);
+                        c.close();
+
+                        ContentValues values = new ContentValues();
+                        values.put("group_id", groupId);
+                        values.put("session_number", number);
+                        values.put("session_date", day);
+                        values.put("start_time", start.getText().toString());
+                        values.put("end_time", end.getText().toString());
+                        values.put("present_count", count);
+                        values.put("absent_count", 0);
+                        values.put("price_per_student", amount);
+                        values.put("notes", notes.getText().toString());
+
+                        long result = db.insert(
+                                "group_sessions", null, values
+                        );
+
+                        msg(result != -1
+                                ? "تم تسجيل الحصة رقم " + number +
+                                  "\nالمداخيل: " + (count * amount) + " دج"
+                                : "تعذر حفظ الحصة");
+
+                    } catch (Exception e) {
+                        msg("تحقق من العدد والسعر");
                     }
-
-                    int present = Integer.parseInt(n);
-                    double amount = Double.parseDouble(p);
-
-                    if (present < 0 || amount < 0) {
-                        message("تحقق من العدد والسعر");
-                        return;
-                    }
-
-                    ContentValues v = new ContentValues();
-                    v.put("group_id", groupId);
-                    v.put("session_date", day);
-                    v.put("start_time", start.getText().toString().trim());
-                    v.put("end_time", end.getText().toString().trim());
-                    v.put("present_count", present);
-                    v.put("absent_count", 0);
-                    v.put("price_per_student", amount);
-                    v.put("notes", notes.getText().toString().trim());
-
-                    long result = helper.getWritableDatabase().insert(
-                        "group_sessions", null, v
-                    );
-
-                    message(result != -1
-                        ? "تم حفظ الحصة. المداخيل: " + (present * amount)
-                        : "تعذر حفظ الحصة");
-
-                } catch (Exception e) {
-                    message("تحقق من العدد والسعر");
-                }
-            })
-            .setNegativeButton("إلغاء", null)
-            .show();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void showSessions() {
+
         Cursor c = helper.getReadableDatabase().query(
-            "group_sessions",
-            new String[]{"session_date", "present_count",
-                "price_per_student", "start_time", "end_time"},
-            "group_id=?",
-            new String[]{String.valueOf(groupId)},
-            null, null, "session_date DESC"
+                "group_sessions",
+                new String[]{
+                        "session_number",
+                        "session_date",
+                        "present_count",
+                        "price_per_student",
+                        "start_time",
+                        "end_time"
+                },
+                "group_id=?",
+                new String[]{String.valueOf(groupId)},
+                null, null, "session_number DESC"
         );
 
         StringBuilder result = new StringBuilder();
         double total = 0;
 
         while (c.moveToNext()) {
-            int count = c.getInt(1);
-            double price = c.getDouble(2);
+
+            int number = c.getInt(0);
+            String date = c.getString(1);
+            int count = c.getInt(2);
+            double price = c.getDouble(3);
             double income = count * price;
+
             total += income;
 
-            result.append("التاريخ: ").append(c.getString(0))
-                .append("\nالوقت: ").append(c.getString(3))
-                .append(" - ").append(c.getString(4))
-                .append("\nالحاضرون: ").append(count)
-                .append("\nسعر التلميذ: ").append(price)
-                .append("\nالمداخيل: ").append(income)
-                .append("\n--------------------\n");
+            result.append("الحصة رقم: ").append(number)
+                    .append("\nالتاريخ: ").append(date)
+                    .append("\nالوقت: ").append(c.getString(4))
+                    .append(" - ").append(c.getString(5))
+                    .append("\nالحضور: ").append(count)
+                    .append("\nسعر التلميذ: ").append(price)
+                    .append("\nالمداخيل: ").append(income)
+                    .append(" دج\n--------------------\n");
         }
+
         c.close();
 
-        if (result.length() == 0)
+        if (result.length() == 0) {
             result.append("لا توجد حصص مسجلة");
-        else
-            result.append("\nمجموع المداخيل: ").append(total);
+        } else {
+            result.append("\nإجمالي المداخيل: ").append(total).append(" دج");
+        }
 
         TextView view = new TextView(context);
         view.setText(result.toString());
-        view.setTextSize(16);
-        view.setPadding(30, 20, 30, 20);
+        view.setTextSize(17);
+        view.setTextColor(navy);
+        view.setPadding(25, 20, 25, 20);
 
         new AlertDialog.Builder(context)
-            .setTitle("سجل الحصص")
-            .setView(view)
-            .setPositiveButton("إغلاق", null)
-            .show();
+                .setTitle("سجل الحصص")
+                .setView(view)
+                .setPositiveButton("رجوع", (d, w) -> showGroupMenu())
+                .show();
     }
 
-    private void chooseSessionToManage() {
-        Cursor c = helper.getReadableDatabase().query(
-            "group_sessions",
-            new String[]{"id", "session_date", "present_count"},
-            "group_id=?",
-            new String[]{String.valueOf(groupId)},
-            null, null, "session_date DESC"
-        );
+    private void showSummary() {
 
-        long[] ids = new long[c.getCount()];
-        String[] names = new String[c.getCount()];
-        int i = 0;
-
-        while (c.moveToNext()) {
-            ids[i] = c.getLong(0);
-            names[i] = c.getString(1) +
-                " - الحاضرون: " + c.getInt(2);
-            i++;
-        }
-        c.close();
-
-        if (names.length == 0) {
-            message("لا توجد حصص لتعديلها");
-            return;
-        }
-
-        new AlertDialog.Builder(context)
-            .setTitle("اختر الحصة")
-            .setItems(names, (d, w) ->
-                showSessionOptions(ids[w]))
-            .setNegativeButton("رجوع", null)
-            .show();
-    }
-
-    private void showSessionOptions(long id) {
-        String[] options = {"تعديل الحصة", "حذف الحصة"};
-
-        new AlertDialog.Builder(context)
-            .setTitle("إدارة الحصة")
-            .setItems(options, (d, w) -> {
-                if (w == 0) editSession(id);
-                else confirmDelete(id);
-            })
-            .setNegativeButton("إلغاء", null)
-            .show();
-    }
-
-    private void editSession(long id) {
-        Cursor c = helper.getReadableDatabase().query(
-            "group_sessions",
-            new String[]{"session_date", "start_time", "end_time",
-                "present_count", "price_per_student", "notes"},
-            "id=? AND group_id=?",
-            new String[]{String.valueOf(id), String.valueOf(groupId)},
-            null, null, null
-        );
-
-        if (!c.moveToFirst()) {
-            c.close();
-            message("الحصة غير موجودة");
-            return;
-        }
-
-        String oldDate = c.getString(0);
-        String oldStart = c.getString(1);
-        String oldEnd = c.getString(2);
-        String oldCount = String.valueOf(c.getInt(3));
-        String oldPrice = String.valueOf(c.getDouble(4));
-        String oldNotes = c.getString(5);
-        c.close();
-
-        LinearLayout l = createLayout();
-        EditText date = field("التاريخ", false);
-        EditText start = field("البداية", false);
-        EditText end = field("النهاية", false);
-        EditText count = field("عدد الحاضرين", true);
-        EditText price = field("سعر التلميذ", true);
-        EditText notes = field("ملاحظات", false);
-
-        date.setText(oldDate);
-        start.setText(oldStart);
-        end.setText(oldEnd);
-        count.setText(oldCount);
-        price.setText(oldPrice);
-        notes.setText(oldNotes);
-
-        l.addView(date);
-        l.addView(start);
-        l.addView(end);
-        l.addView(count);
-        l.addView(price);
-        l.addView(notes);
-
-        new AlertDialog.Builder(context)
-            .setTitle("تعديل الحصة")
-            .setView(l)
-            .setPositiveButton("حفظ التعديل", (d, w) -> {
-                try {
-                    String day = date.getText().toString().trim();
-                    int present = Integer.parseInt(
-                        count.getText().toString().trim());
-                    double amount = Double.parseDouble(
-                        price.getText().toString().trim());
-
-                    if (day.isEmpty() || present < 0 || amount < 0) {
-                        message("تحقق من البيانات");
-                        return;
-                    }
-
-                    ContentValues v = new ContentValues();
-                    v.put("session_date", day);
-                    v.put("start_time", start.getText().toString().trim());
-                    v.put("end_time", end.getText().toString().trim());
-                    v.put("present_count", present);
-                    v.put("price_per_student", amount);
-                    v.put("notes", notes.getText().toString().trim());
-
-                    int result = helper.getWritableDatabase().update(
-                        "group_sessions", v,
-                        "id=? AND group_id=?",
-                        new String[]{String.valueOf(id),
-                            String.valueOf(groupId)}
-                    );
-
-                    message(result > 0
-                        ? "تم تعديل الحصة. المداخيل الجديدة: "
-                            + (present * amount)
-                        : "لم يتم تعديل الحصة");
-
-                } catch (Exception e) {
-                    message("تحقق من العدد والسعر");
-                }
-            })
-            .setNegativeButton("إلغاء", null)
-            .show();
-    }
-
-    private void confirmDelete(long id) {
-        new AlertDialog.Builder(context)
-            .setTitle("تأكيد الحذف")
-            .setMessage("هل تريد حذف الحصة؟ ستختفي مداخيلها من الحساب تلقائياً.")
-            .setPositiveButton("حذف", (d, w) -> {
-                int result = helper.getWritableDatabase().delete(
-                    "group_sessions",
-                    "id=? AND group_id=?",
-                    new String[]{String.valueOf(id),
-                        String.valueOf(groupId)}
-                );
-                message(result > 0
-                    ? "تم حذف الحصة ومداخيلها من الحساب"
-                    : "تعذر حذف الحصة");
-            })
-            .setNegativeButton("إلغاء", null)
-            .show();
-    }
-
-    private void addPayment() {
-        LinearLayout l = createLayout();
-        EditText amount = field("مبلغ الدفعة", true);
-        EditText date = field("تاريخ الدفعة", false);
-        EditText notes = field("ملاحظات", false);
-
-        l.addView(amount);
-        l.addView(date);
-        l.addView(notes);
-
-        new AlertDialog.Builder(context)
-            .setTitle("تسجيل دفعة")
-            .setView(l)
-            .setPositiveButton("حفظ", (d, w) -> {
-                try {
-                    String a = amount.getText().toString().trim();
-                    String day = date.getText().toString().trim();
-
-                    if (a.isEmpty() || day.isEmpty()) {
-                        message("أدخل المبلغ والتاريخ");
-                        return;
-                    }
-
-                    double value = Double.parseDouble(a);
-                    if (value <= 0) {
-                        message("المبلغ يجب أن يكون أكبر من صفر");
-                        return;
-                    }
-
-                    ContentValues v = new ContentValues();
-                    v.put("group_id", groupId);
-                    v.put("amount", value);
-                    v.put("payment_date", day);
-                    v.put("notes", notes.getText().toString().trim());
-
-                    long result = helper.getWritableDatabase().insert(
-                        "group_payments", null, v
-                    );
-
-                    message(result != -1
-                        ? "تم تسجيل الدفعة"
-                        : "تعذر تسجيل الدفعة");
-
-                } catch (Exception e) {
-                    message("المبلغ غير صحيح");
-                }
-            })
-            .setNegativeButton("إلغاء", null)
-            .show();
-    }
-
-    private void showFinancialSummary() {
         SQLiteDatabase db = helper.getReadableDatabase();
 
-        Cursor s = db.rawQuery(
-            "SELECT SUM(present_count * price_per_student), COUNT(*) " +
-            "FROM group_sessions WHERE group_id=?",
-            new String[]{String.valueOf(groupId)}
+        Cursor c = db.rawQuery(
+                "SELECT COALESCE(SUM(present_count*price_per_student),0) " +
+                "FROM group_sessions WHERE group_id=?",
+                new String[]{String.valueOf(groupId)}
         );
 
         double due = 0;
-        int count = 0;
-        if (s.moveToFirst()) {
-            due = s.isNull(0) ? 0 : s.getDouble(0);
-            count = s.getInt(1);
-        }
-        s.close();
+        if (c.moveToFirst()) due = c.getDouble(0);
+        c.close();
 
         Cursor p = db.rawQuery(
-            "SELECT SUM(amount) FROM group_payments WHERE group_id=?",
-            new String[]{String.valueOf(groupId)}
+                "SELECT COALESCE(SUM(amount),0) " +
+                "FROM group_payments WHERE group_id=?",
+                new String[]{String.valueOf(groupId)}
         );
 
         double paid = 0;
-        if (p.moveToFirst())
-            paid = p.isNull(0) ? 0 : p.getDouble(0);
+        if (p.moveToFirst()) paid = p.getDouble(0);
         p.close();
 
-        message("عدد الحصص: " + count
-            + "\nمجموع المداخيل: " + due
-            + "\nمجموع المدفوعات: " + paid
-            + "\nالمتبقي: " + (due - paid));
+        new AlertDialog.Builder(context)
+                .setTitle("الملخص المالي")
+                .setMessage(
+                        "مجموع المداخيل: " + due + " دج\n" +
+                        "المدفوعات: " + paid + " دج\n" +
+                        "المتبقي: " + (due - paid) + " دج"
+                )
+                .setPositiveButton("رجوع", (d, w) -> showGroupMenu())
+                .show();
     }
 
-    private void message(String text) {
-        new AlertDialog.Builder(context)
-            .setMessage(text)
-            .setPositiveButton("حسناً", null)
-            .show();
+    private EditText field(String hint, boolean number) {
+        EditText e = new EditText(context);
+        e.setHint(hint);
+        e.setSingleLine(true);
+
+        if (number) {
+            e.setInputType(
+                    InputType.TYPE_CLASS_NUMBER |
+                    InputType.TYPE_NUMBER_FLAG_DECIMAL
+            );
+        }
+
+        return e;
+    }
+
+    private void msg(String text) {
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show();
     }
 }
