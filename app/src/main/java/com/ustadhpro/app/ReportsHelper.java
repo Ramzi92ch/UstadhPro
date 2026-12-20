@@ -17,224 +17,169 @@ public class ReportsHelper {
         public double totalDue;
         public double totalPaid;
         public double remaining;
-
         public int sessionsCount;
 
-        public FinancialReport() {
-            totalDue = 0;
-            totalPaid = 0;
-            remaining = 0;
-            sessionsCount = 0;
+        public FinancialReport(double due, double paid, int count) {
+            totalDue = due;
+            totalPaid = paid;
+            remaining = due - paid;
+            sessionsCount = count;
+        }
+
+        @Override
+        public String toString() {
+            return "المستحق: " + totalDue +
+                    "\nالمدفوع: " + totalPaid +
+                    "\nالمتبقي: " + remaining +
+                    "\nعدد الحصص: " + sessionsCount;
         }
     }
 
-    // تقرير فوج جماعي خلال فترة محددة
+    private boolean validDates(String from, String to) {
+        return from != null && to != null &&
+                !from.trim().isEmpty() &&
+                !to.trim().isEmpty() &&
+                from.compareTo(to) <= 0;
+    }
+
     public FinancialReport getGroupReport(
-            int groupId,
-            String startDate,
-            String endDate) {
+            long groupId, String from, String to) {
 
-        FinancialReport report = new FinancialReport();
+        if (!validDates(from, to))
+            return new FinancialReport(0, 0, 0);
 
         SQLiteDatabase db = helper.getReadableDatabase();
 
-        Cursor sessions = db.rawQuery(
-                "SELECT COUNT(*), " +
-                "COALESCE(SUM(present_count * price_per_student), 0) " +
-                "FROM group_sessions " +
-                "WHERE group_id = ? " +
+        Cursor s = db.rawQuery(
+                "SELECT IFNULL(SUM(present_count * price_per_student),0), COUNT(*) " +
+                "FROM group_sessions WHERE group_id=? " +
                 "AND session_date BETWEEN ? AND ?",
-                new String[]{
-                        String.valueOf(groupId),
-                        startDate,
-                        endDate
-                });
+                new String[]{String.valueOf(groupId), from, to});
 
-        if (sessions.moveToFirst()) {
-            report.sessionsCount = sessions.getInt(0);
-            report.totalDue = sessions.getDouble(1);
+        double due = 0;
+        int count = 0;
+        if (s.moveToFirst()) {
+            due = s.getDouble(0);
+            count = s.getInt(1);
         }
+        s.close();
 
-        sessions.close();
+        Cursor p = db.rawQuery(
+                "SELECT IFNULL(SUM(amount),0) FROM group_payments " +
+                "WHERE group_id=? AND payment_date BETWEEN ? AND ?",
+                new String[]{String.valueOf(groupId), from, to});
 
-        Cursor payments = db.rawQuery(
-                "SELECT COALESCE(SUM(amount), 0) " +
-                "FROM group_payments " +
-                "WHERE group_id = ? " +
-                "AND payment_date BETWEEN ? AND ?",
-                new String[]{
-                        String.valueOf(groupId),
-                        startDate,
-                        endDate
-                });
+        double paid = 0;
+        if (p.moveToFirst()) paid = p.getDouble(0);
+        p.close();
 
-        if (payments.moveToFirst()) {
-            report.totalPaid = payments.getDouble(0);
-        }
-
-        payments.close();
-
-        report.remaining = report.totalDue - report.totalPaid;
-
-        return report;
+        return new FinancialReport(due, paid, count);
     }
 
-    // تقرير جميع الأفواج في مدرسة خلال فترة
     public FinancialReport getSchoolGroupReport(
-            int schoolId,
-            String startDate,
-            String endDate) {
+            long schoolId, String from, String to) {
 
-        FinancialReport report = new FinancialReport();
-
-        SQLiteDatabase db = helper.getReadableDatabase();
-
-        Cursor sessions = db.rawQuery(
-                "SELECT COUNT(*), " +
-                "COALESCE(SUM(gs.present_count * gs.price_per_student), 0) " +
-                "FROM group_sessions gs " +
-                "INNER JOIN groups_table g ON gs.group_id = g.id " +
-                "WHERE g.school_id = ? " +
-                "AND gs.session_date BETWEEN ? AND ?",
-                new String[]{
-                        String.valueOf(schoolId),
-                        startDate,
-                        endDate
-                });
-
-        if (sessions.moveToFirst()) {
-            report.sessionsCount = sessions.getInt(0);
-            report.totalDue = sessions.getDouble(1);
-        }
-
-        sessions.close();
-
-        Cursor payments = db.rawQuery(
-                "SELECT COALESCE(SUM(p.amount), 0) " +
-                "FROM group_payments p " +
-                "INNER JOIN groups_table g ON p.group_id = g.id " +
-                "WHERE g.school_id = ? " +
-                "AND p.payment_date BETWEEN ? AND ?",
-                new String[]{
-                        String.valueOf(schoolId),
-                        startDate,
-                        endDate
-                });
-
-        if (payments.moveToFirst()) {
-            report.totalPaid = payments.getDouble(0);
-        }
-
-        payments.close();
-
-        report.remaining = report.totalDue - report.totalPaid;
-
-        return report;
-    }
-
-    // تقرير الحصص الفردية لتلميذ خلال فترة
-    public FinancialReport getIndividualReport(
-            int studentId,
-            String startDate,
-            String endDate) {
-
-        FinancialReport report = new FinancialReport();
+        if (!validDates(from, to))
+            return new FinancialReport(0, 0, 0);
 
         SQLiteDatabase db = helper.getReadableDatabase();
 
-        Cursor sessions = db.rawQuery(
-                "SELECT COUNT(*), COALESCE(SUM(amount), 0) " +
-                "FROM individual_sessions " +
-                "WHERE student_id = ? " +
-                "AND session_date BETWEEN ? AND ?",
-                new String[]{
-                        String.valueOf(studentId),
-                        startDate,
-                        endDate
-                });
-
-        if (sessions.moveToFirst()) {
-            report.sessionsCount = sessions.getInt(0);
-            report.totalDue = sessions.getDouble(1);
-        }
-
-        sessions.close();
-
-        Cursor payments = db.rawQuery(
-                "SELECT COALESCE(SUM(amount), 0) " +
-                "FROM individual_payments " +
-                "WHERE student_id = ? " +
-                "AND payment_date BETWEEN ? AND ?",
-                new String[]{
-                        String.valueOf(studentId),
-                        startDate,
-                        endDate
-                });
-
-        if (payments.moveToFirst()) {
-            report.totalPaid = payments.getDouble(0);
-        }
-
-        payments.close();
-
-        report.remaining = report.totalDue - report.totalPaid;
-
-        return report;
-    }
-
-    // تقرير جميع التلاميذ الفرديين في مدرسة
-    public FinancialReport getSchoolIndividualReport(
-            int schoolId,
-            String startDate,
-            String endDate) {
-
-        FinancialReport report = new FinancialReport();
-
-        SQLiteDatabase db = helper.getReadableDatabase();
-
-        Cursor sessions = db.rawQuery(
-                "SELECT COUNT(*), COALESCE(SUM(s.amount), 0) " +
-                "FROM individual_sessions s " +
-                "INNER JOIN students st ON s.student_id = st.id " +
-                "WHERE st.school_id = ? " +
+        Cursor s = db.rawQuery(
+                "SELECT IFNULL(SUM(s.present_count * s.price_per_student),0), COUNT(*) " +
+                "FROM group_sessions s INNER JOIN groups_table g " +
+                "ON g.id=s.group_id WHERE g.school_id=? " +
                 "AND s.session_date BETWEEN ? AND ?",
-                new String[]{
-                        String.valueOf(schoolId),
-                        startDate,
-                        endDate
-                });
+                new String[]{String.valueOf(schoolId), from, to});
 
-        if (sessions.moveToFirst()) {
-            report.sessionsCount = sessions.getInt(0);
-            report.totalDue = sessions.getDouble(1);
+        double due = 0;
+        int count = 0;
+        if (s.moveToFirst()) {
+            due = s.getDouble(0);
+            count = s.getInt(1);
         }
+        s.close();
 
-        sessions.close();
+        Cursor p = db.rawQuery(
+                "SELECT IFNULL(SUM(p.amount),0) FROM group_payments p " +
+                "INNER JOIN groups_table g ON g.id=p.group_id " +
+                "WHERE g.school_id=? AND p.payment_date BETWEEN ? AND ?",
+                new String[]{String.valueOf(schoolId), from, to});
 
-        Cursor payments = db.rawQuery(
-                "SELECT COALESCE(SUM(p.amount), 0) " +
-                "FROM individual_payments p " +
-                "INNER JOIN students st ON p.student_id = st.id " +
-                "WHERE st.school_id = ? " +
-                "AND p.payment_date BETWEEN ? AND ?",
-                new String[]{
-                        String.valueOf(schoolId),
-                        startDate,
-                        endDate
-                });
+        double paid = 0;
+        if (p.moveToFirst()) paid = p.getDouble(0);
+        p.close();
 
-        if (payments.moveToFirst()) {
-            report.totalPaid = payments.getDouble(0);
-        }
-
-        payments.close();
-
-        report.remaining = report.totalDue - report.totalPaid;
-
-        return report;
+        return new FinancialReport(due, paid, count);
     }
 
-    public void close() {
-        helper.close();
+    public FinancialReport getIndividualReport(
+            long studentId, String from, String to) {
+
+        if (!validDates(from, to))
+            return new FinancialReport(0, 0, 0);
+
+        SQLiteDatabase db = helper.getReadableDatabase();
+
+        Cursor s = db.rawQuery(
+                "SELECT IFNULL(SUM(amount),0), COUNT(*) " +
+                "FROM individual_sessions WHERE student_id=? " +
+                "AND session_date BETWEEN ? AND ?",
+                new String[]{String.valueOf(studentId), from, to});
+
+        double due = 0;
+        int count = 0;
+        if (s.moveToFirst()) {
+            due = s.getDouble(0);
+            count = s.getInt(1);
+        }
+        s.close();
+
+        Cursor p = db.rawQuery(
+                "SELECT IFNULL(SUM(amount),0) FROM individual_payments " +
+                "WHERE student_id=? AND payment_date BETWEEN ? AND ?",
+                new String[]{String.valueOf(studentId), from, to});
+
+        double paid = 0;
+        if (p.moveToFirst()) paid = p.getDouble(0);
+        p.close();
+
+        return new FinancialReport(due, paid, count);
+    }
+
+    public FinancialReport getSchoolIndividualReport(
+            long schoolId, String from, String to) {
+
+        if (!validDates(from, to))
+            return new FinancialReport(0, 0, 0);
+
+        SQLiteDatabase db = helper.getReadableDatabase();
+
+        Cursor s = db.rawQuery(
+                "SELECT IFNULL(SUM(s.amount),0), COUNT(*) " +
+                "FROM individual_sessions s " +
+                "INNER JOIN students st ON st.id=s.student_id " +
+                "WHERE st.school_id=? AND s.session_date BETWEEN ? AND ?",
+                new String[]{String.valueOf(schoolId), from, to});
+
+        double due = 0;
+        int count = 0;
+        if (s.moveToFirst()) {
+            due = s.getDouble(0);
+            count = s.getInt(1);
+        }
+        s.close();
+
+        Cursor p = db.rawQuery(
+                "SELECT IFNULL(SUM(p.amount),0) " +
+                "FROM individual_payments p " +
+                "INNER JOIN students st ON st.id=p.student_id " +
+                "WHERE st.school_id=? AND p.payment_date BETWEEN ? AND ?",
+                new String[]{String.valueOf(schoolId), from, to});
+
+        double paid = 0;
+        if (p.moveToFirst()) paid = p.getDouble(0);
+        p.close();
+
+        return new FinancialReport(due, paid, count);
     }
 }
