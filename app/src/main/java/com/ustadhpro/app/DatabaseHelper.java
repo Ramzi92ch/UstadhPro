@@ -10,7 +10,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "UstadhPro.db";
-    private static final int DATABASE_VERSION = 3;
+    private static final int DATABASE_VERSION = 4;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -27,7 +27,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         db.execSQL("CREATE TABLE schools (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT," +
-                "name TEXT NOT NULL)");
+                "name TEXT NOT NULL UNIQUE)");
 
         db.execSQL("CREATE TABLE groups_table (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT," +
@@ -37,6 +37,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE CASCADE)");
 
         createRemainingTables(db);
+        createIndexes(db);
         insertDefaultSchools(db);
     }
 
@@ -102,6 +103,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "FOREIGN KEY(student_id) REFERENCES students(id) ON DELETE CASCADE)");
     }
 
+    private void createIndexes(SQLiteDatabase db) {
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_groups_school " +
+                "ON groups_table(school_id, level)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_students_school " +
+                "ON students(school_id)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_group_sessions " +
+                "ON group_sessions(group_id, session_date)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_group_payments " +
+                "ON group_payments(group_id, payment_date)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_individual_sessions " +
+                "ON individual_sessions(student_id, session_date)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_individual_payments " +
+                "ON individual_payments(student_id, payment_date)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_group_attendance " +
+                "ON group_attendance(session_id, student_id)");
+    }
+
     private void insertDefaultSchools(SQLiteDatabase db) {
 
         String[] schools = {
@@ -111,19 +136,16 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         };
 
         for (String school : schools) {
-            Cursor cursor = db.rawQuery(
-                    "SELECT id FROM schools WHERE name = ?",
-                    new String[]{school}
+
+            ContentValues values = new ContentValues();
+            values.put("name", school);
+
+            db.insertWithOnConflict(
+                    "schools",
+                    null,
+                    values,
+                    SQLiteDatabase.CONFLICT_IGNORE
             );
-
-            boolean exists = cursor.moveToFirst();
-            cursor.close();
-
-            if (!exists) {
-                ContentValues values = new ContentValues();
-                values.put("name", school);
-                db.insert("schools", null, values);
-            }
         }
     }
 
@@ -156,6 +178,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
 
         if (oldVersion < 3) {
+
             db.execSQL(
                     "ALTER TABLE groups_table " +
                     "ADD COLUMN group_name TEXT NOT NULL DEFAULT 'الفوج 1'"
@@ -163,6 +186,7 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         }
 
         createRemainingTables(db);
+        createIndexes(db);
         insertDefaultSchools(db);
     }
 }
