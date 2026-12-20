@@ -1,21 +1,21 @@
 
 package com.ustadhpro.app;
 
-import android.os.Bundle;
-import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
 
-    private final int navy = Color.rgb(20, 35, 62);
-    private final int gold = Color.rgb(210, 174, 91);
+    private final int navy = Color.rgb(18, 35, 65);
+    private final int gold = Color.rgb(218, 180, 95);
 
     private AppLockManager lockManager;
     private PinManager pinManager;
@@ -31,80 +31,70 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showWelcome() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        root.setPadding(35, 35, 35, 35);
-        root.setBackgroundColor(navy);
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        layout.setPadding(35, 35, 35, 35);
+        layout.setBackgroundColor(navy);
 
-        TextView logo = new TextView(this);
-        logo.setText("UstadhPro");
-        logo.setTextSize(36);
-        logo.setTextColor(gold);
-        logo.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        logo.setGravity(Gravity.CENTER);
+        TextView title = new TextView(this);
+        title.setText("UstadhPro");
+        title.setTextColor(gold);
+        title.setTextSize(34);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("نظام احترافي لإدارة التعليم");
-        subtitle.setTextSize(17);
+        subtitle.setText("نظام إدارة الأستاذ");
         subtitle.setTextColor(Color.WHITE);
+        subtitle.setTextSize(18);
         subtitle.setGravity(Gravity.CENTER);
-        subtitle.setPadding(0, 12, 0, 45);
 
         Button enter = new Button(this);
         enter.setText("الدخول إلى التطبيق");
-
         enter.setOnClickListener(v -> enterApplication());
 
         Button security = new Button(this);
         security.setText("إعدادات الحماية");
         security.setOnClickListener(v -> showSecurity());
 
-        root.addView(logo);
-        root.addView(subtitle);
-        root.addView(enter);
-        root.addView(security);
+        layout.addView(title);
+        layout.addView(subtitle);
 
-        setContentView(root);
+        addSpace(layout, 35);
+
+        layout.addView(enter);
+        layout.addView(security);
+
+        setContentView(layout);
     }
 
     private void enterApplication() {
         if (pinManager.hasPin()) {
-            lockManager.showUnlockDialog();
-
-            if (!lockManager.isLocked()) {
-                // يتم الانتقال بعد التحقق داخل نافذة PIN
-                return;
-            }
+            lockManager.showUnlockDialog(
+                    () -> new AppNavigator(this).openSchools()
+            );
         } else {
             new AppNavigator(this).openSchools();
         }
     }
 
     private void showSecurity() {
-        String[] options = {
-                "إنشاء رمز PIN",
-                "تغيير رمز PIN"
-        };
+        if (pinManager.hasPin()) {
+            lockManager.showChangePinDialog();
+        } else {
+            lockManager.showCreatePinDialog(this::showWelcome);
+        }
+    }
 
-        new AlertDialog.Builder(this)
-                .setTitle("حماية التطبيق")
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) {
-                        lockManager.showCreatePinDialog(
-                                this::showWelcome
-                        );
-                    } else {
-                        if (pinManager.hasPin()) {
-                            lockManager.showChangePinDialog();
-                        } else {
-                            lockManager.showCreatePinDialog(
-                                    this::showWelcome
-                            );
-                        }
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+    private void addSpace(LinearLayout layout, int height) {
+        TextView space = new TextView(this);
+        space.setHeight(height);
+        layout.addView(space);
+    }
+
+    @Override
+    public void onBackPressed() {
+        showWelcome();
     }
 }
