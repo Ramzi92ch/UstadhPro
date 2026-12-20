@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
-import android.database.sqlite.SQLiteDatabase;
 import android.widget.EditText;
 import android.widget.Toast;
 
@@ -26,8 +25,8 @@ public class SchoolManager {
                 null
         );
 
-        final long[] ids = new long[cursor.getCount()];
-        final String[] names = new String[cursor.getCount()];
+        long[] ids = new long[cursor.getCount()];
+        String[] names = new String[cursor.getCount()];
 
         int i = 0;
         while (cursor.moveToNext()) {
@@ -65,7 +64,13 @@ public class SchoolManager {
                 .setItems(levels, (dialog, which) -> {
 
                     if (which == 3) {
-                        new IndividualManager(context).showMenu();
+                        IndividualManager manager =
+                                new IndividualManager(
+                                        context,
+                                        schoolId,
+                                        school
+                                );
+                        manager.showMenu();
                     } else {
                         showGroups(
                                 schoolId,
@@ -96,8 +101,8 @@ public class SchoolManager {
                 "id"
         );
 
-        final long[] ids = new long[cursor.getCount()];
-        final String[] names = new String[cursor.getCount()];
+        long[] ids = new long[cursor.getCount()];
+        String[] names = new String[cursor.getCount()];
 
         int i = 0;
         while (cursor.moveToNext()) {
