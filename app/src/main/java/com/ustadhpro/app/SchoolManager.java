@@ -6,7 +6,14 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.widget.Button;
 import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 public class SchoolManager {
@@ -14,41 +21,104 @@ public class SchoolManager {
     private final Context context;
     private final DatabaseHelper helper;
 
+    private final int navy = Color.rgb(16, 31, 60);
+    private final int gold = Color.rgb(210, 173, 101);
+
     public SchoolManager(Context context) {
         this.context = context;
-        this.helper = new DatabaseHelper(context);
+        helper = new DatabaseHelper(context);
     }
 
     public void showSchools() {
 
-        SQLiteDatabase db = helper.getReadableDatabase();
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(1);
+        root.setPadding(25, 30, 25, 25);
+        root.setBackgroundColor(Color.rgb(245, 247, 251));
 
-        Cursor c = db.rawQuery(
-                "SELECT id, name FROM schools ORDER BY id",
-                null
+        TextView title = new TextView(context);
+        title.setText("المؤسسات التعليمية");
+        title.setTextSize(25);
+        title.setTextColor(navy);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 10, 0, 25);
+        root.addView(title);
+
+        Cursor c = helper.getReadableDatabase().query(
+                "schools",
+                new String[]{"id", "name"},
+                null, null, null, null, "id DESC"
         );
 
-        long[] ids = new long[c.getCount()];
-        String[] names = new String[c.getCount()];
-
-        int i = 0;
-
         while (c.moveToNext()) {
-            ids[i] = c.getLong(0);
-            names[i] = c.getString(1);
-            i++;
+
+            long id = c.getLong(0);
+            String name = c.getString(1);
+
+            LinearLayout card = new LinearLayout(context);
+            card.setOrientation(1);
+            card.setPadding(20, 15, 20, 15);
+
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(Color.WHITE);
+            shape.setCornerRadius(22);
+            shape.setStroke(2, Color.rgb(225, 225, 230));
+            card.setBackground(shape);
+
+            TextView schoolName = new TextView(context);
+            schoolName.setText(name);
+            schoolName.setTextSize(20);
+            schoolName.setTextColor(navy);
+            schoolName.setTypeface(null, Typeface.BOLD);
+            schoolName.setGravity(Gravity.CENTER);
+            card.addView(schoolName);
+
+            Button enter = new Button(context);
+            enter.setText("دخول المؤسسة");
+            enter.setOnClickListener(v -> showLevels(id, name));
+            card.addView(enter);
+
+            Button delete = new Button(context);
+            delete.setText("حذف المؤسسة");
+            delete.setTextColor(Color.RED);
+            delete.setOnClickListener(v -> confirmDelete(id, name));
+            card.addView(delete);
+
+            LinearLayout.LayoutParams params =
+                    new LinearLayout.LayoutParams(
+                            -1, -2
+                    );
+            params.setMargins(0, 0, 0, 18);
+
+            root.addView(card, params);
         }
 
         c.close();
 
-        new AlertDialog.Builder(context)
-                .setTitle("المؤسسات التعليمية")
-                .setItems(names, (dialog, which) ->
-                        showLevels(ids[which], names[which]))
-                .setPositiveButton("إضافة مؤسسة", (dialog, which) ->
-                        addSchool())
-                .setNegativeButton("إغلاق", null)
-                .show();
+        Button add = new Button(context);
+        add.setText("＋ إضافة مؤسسة جديدة");
+        add.setTextColor(Color.WHITE);
+        add.setBackgroundTintList(
+                android.content.res.ColorStateList.valueOf(navy)
+        );
+        add.setOnClickListener(v -> addSchool());
+
+        root.addView(add);
+
+        TextView footer = new TextView(context);
+        footer.setText("UstadhPro");
+        footer.setTextColor(gold);
+        footer.setTextSize(15);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, 25, 0, 5);
+        root.addView(footer);
+
+        android.widget.ScrollView scroll =
+                new android.widget.ScrollView(context);
+        scroll.addView(root);
+
+        ((android.app.Activity) context).setContentView(scroll);
     }
 
     private void addSchool() {
@@ -57,9 +127,9 @@ public class SchoolManager {
         input.setHint("اسم المؤسسة");
 
         new AlertDialog.Builder(context)
-                .setTitle("إضافة مؤسسة جديدة")
+                .setTitle("إضافة مؤسسة")
                 .setView(input)
-                .setPositiveButton("حفظ", (dialog, which) -> {
+                .setPositiveButton("حفظ", (d, w) -> {
 
                     String name = input.getText()
                             .toString().trim();
@@ -79,8 +149,32 @@ public class SchoolManager {
                         msg("تمت إضافة المؤسسة");
                         showSchools();
                     } else {
-                        msg("المؤسسة موجودة أو تعذر حفظها");
+                        msg("تعذر إضافة المؤسسة");
                     }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void confirmDelete(long id, String name) {
+
+        new AlertDialog.Builder(context)
+                .setTitle("حذف المؤسسة")
+                .setMessage("هل تريد حذف المؤسسة: " + name + " ؟")
+                .setPositiveButton("حذف", (d, w) -> {
+
+                    int result = helper.getWritableDatabase()
+                            .delete(
+                                    "schools",
+                                    "id=?",
+                                    new String[]{String.valueOf(id)}
+                            );
+
+                    msg(result > 0
+                            ? "تم حذف المؤسسة"
+                            : "تعذر الحذف");
+
+                    showSchools();
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
@@ -89,124 +183,32 @@ public class SchoolManager {
     private void showLevels(long schoolId, String schoolName) {
 
         String[] levels = {
-                "ثانية متوسط",
-                "ثالثة متوسط",
-                "رابعة متوسط",
+                "السنة الثانية متوسط",
+                "السنة الثالثة متوسط",
+                "السنة الرابعة متوسط",
                 "الحصص الفردية"
         };
 
         new AlertDialog.Builder(context)
                 .setTitle(schoolName)
-                .setItems(levels, (dialog, which) -> {
+                .setItems(levels, (d, w) -> {
 
-                    if (which == 3) {
-                        new IndividualManager(
-                                context,
-                                schoolId,
-                                schoolName
-                        ).showMenu();
+                    if (w == 3) {
+                        new IndividualManager(context, schoolId, schoolName)
+                                .showMenu();
                     } else {
-                        showGroups(
-                                schoolId,
-                                schoolName,
-                                levels[which]
-                        );
+                        new GroupManager(context, schoolId, levels[w])
+                                .showGroups();
                     }
                 })
-                .setNegativeButton("رجوع", (dialog, which) ->
-                        showSchools())
+                .setNegativeButton("رجوع", (d, w) -> showSchools())
                 .show();
     }
 
-    private void showGroups(
-            long schoolId,
-            String schoolName,
-            String level) {
-
-        Cursor c = helper.getReadableDatabase().rawQuery(
-                "SELECT id, group_name FROM groups_table " +
-                "WHERE school_id=? AND level=? ORDER BY id",
-                new String[]{
-                        String.valueOf(schoolId),
-                        level
-                }
-        );
-
-        long[] ids = new long[c.getCount()];
-        String[] names = new String[c.getCount()];
-
-        int i = 0;
-
-        while (c.moveToNext()) {
-            ids[i] = c.getLong(0);
-            names[i] = c.getString(1);
-            i++;
-        }
-
-        c.close();
-
-        new AlertDialog.Builder(context)
-                .setTitle(level + " - " + schoolName)
-                .setItems(names, (dialog, which) ->
-                        new GroupManager(context)
-                                .showGroupMenu(ids[which], names[which]))
-                .setPositiveButton("إضافة فوج", (dialog, which) ->
-                        addGroup(schoolId, schoolName, level))
-                .setNegativeButton("رجوع", (dialog, which) ->
-                        showLevels(schoolId, schoolName))
-                .show();
-    }
-
-    private void addGroup(
-            long schoolId,
-            String schoolName,
-            String level) {
-
-        EditText input = new EditText(context);
-        input.setHint("اسم الفوج");
-
-        new AlertDialog.Builder(context)
-                .setTitle("إضافة فوج جديد")
-                .setView(input)
-                .setPositiveButton("حفظ", (dialog, which) -> {
-
-                    String name = input.getText()
-                            .toString().trim();
-
-                    if (name.isEmpty()) {
-                        msg("أدخل اسم الفوج");
-                        return;
-                    }
-
-                    ContentValues values = new ContentValues();
-                    values.put("school_id", schoolId);
-                    values.put("level", level);
-                    values.put("group_name", name);
-
-                    long result = helper.getWritableDatabase()
-                            .insert("groups_table", null, values);
-
-                    if (result != -1) {
-                        msg("تمت إضافة الفوج");
-
-                        showGroups(
-                                schoolId,
-                                schoolName,
-                                level
-                        );
-                    } else {
-                        msg("تعذر إضافة الفوج");
-                    }
-                })
-                .setNegativeButton("إلغاء", (dialog, which) ->
-                        showGroups(schoolId, schoolName, level))
-                .show();
-    }
-
-    private void msg(String message) {
+    private void msg(String text) {
         Toast.makeText(
                 context,
-                message,
+                text,
                 Toast.LENGTH_SHORT
         ).show();
     }
