@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.*;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
@@ -16,6 +15,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.ArrayList;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -44,7 +44,7 @@ public class MainActivity extends AppCompatActivity {
 
         TextView title = new TextView(this);
         title.setText(titleText);
-        title.setTextSize(25);
+        title.setTextSize(24);
         title.setTextColor(blue);
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, 15, 0, 25);
@@ -56,7 +56,7 @@ public class MainActivity extends AppCompatActivity {
     private void addButton(String text, Runnable action) {
         Button button = new Button(this);
         button.setText(text);
-        button.setTextSize(17);
+        button.setTextSize(16);
         button.setAllCaps(false);
         button.setBackgroundTintList(
                 android.content.res.ColorStateList.valueOf(blue));
@@ -75,19 +75,33 @@ public class MainActivity extends AppCompatActivity {
     private void addText(String text) {
         TextView view = new TextView(this);
         view.setText(text);
-        view.setTextSize(17);
+        view.setTextSize(16);
         view.setTextColor(Color.DKGRAY);
-        view.setPadding(8, 12, 8, 12);
+        view.setPadding(8, 10, 8, 10);
         layout.addView(view);
+    }
+
+    private void showMessage(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
+    private EditText field(String hint) {
+        EditText edit = new EditText(this);
+        edit.setHint(hint);
+        edit.setTextSize(16);
+        return edit;
+    }
+
+    private String safe(String value) {
+        return value == null || value.isEmpty() ? "-" : value;
     }
 
     private void showSchools() {
         prepare("Ustadh Pro");
-
         addText("الأستاذ شرفاوي رمزي للرياضيات");
 
-        SQLiteDatabase db = helper.getReadableDatabase();
-        Cursor c = db.rawQuery("SELECT id,name FROM schools ORDER BY id", null);
+        Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT id,name FROM schools ORDER BY id", null);
 
         while (c.moveToNext()) {
             int id = c.getInt(0);
@@ -120,8 +134,8 @@ public class MainActivity extends AppCompatActivity {
             showGroups();
         });
 
-        addButton("الحصص الفردية", () ->
-                showMessage("سيتم تفعيل الحصص الفردية في المرحلة القادمة"));
+        addButton("الحصص الفردية",
+                () -> showMessage("سيتم تفعيل الحصص الفردية لاحقاً"));
 
         addButton("العودة إلى المدارس", this::showSchools);
     }
@@ -131,13 +145,14 @@ public class MainActivity extends AppCompatActivity {
 
         addButton("＋ إنشاء فوج جديد", this::createGroup);
 
-        SQLiteDatabase db = helper.getReadableDatabase();
-        Cursor c = db.rawQuery(
+        Cursor c = helper.getReadableDatabase().rawQuery(
                 "SELECT id,group_name FROM groups_table " +
                 "WHERE school_id=? AND level=? ORDER BY id",
                 new String[]{
                         String.valueOf(schoolId), levelName
                 });
+
+        boolean empty = c.getCount() == 0;
 
         while (c.moveToNext()) {
             int id = c.getInt(0);
@@ -149,17 +164,17 @@ public class MainActivity extends AppCompatActivity {
             });
         }
 
-        if (c.getCount() == 0) {
+        c.close();
+
+        if (empty) {
             addText("لا توجد أفواج بعد. أنشئ فوجاً جديداً.");
         }
 
-        c.close();
         addButton("العودة", this::showLevels);
     }
 
     private void createGroup() {
-        EditText input = new EditText(this);
-        input.setHint("مثال: الفوج الأول");
+        EditText input = field("اسم الفوج");
 
         new AlertDialog.Builder(this)
                 .setTitle("إنشاء فوج جديد")
@@ -190,25 +205,30 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
-    private void showGroupDetails() {
-        SQLiteDatabase db = helper.getReadableDatabase();
-
-        Cursor group = db.rawQuery(
+    private String getGroupName() {
+        Cursor c = helper.getReadableDatabase().rawQuery(
                 "SELECT group_name FROM groups_table WHERE id=?",
                 new String[]{String.valueOf(groupId)});
 
         String name = "الفوج";
-        if (group.moveToFirst()) {
-            name = group.getString(0);
-        }
-        group.close();
 
-        prepare(name);
+        if (c.moveToFirst()) {
+            name = c.getString(0);
+        }
+
+        c.close();
+        return name;
+    }
+
+    private void showGroupDetails() {
+        prepare(getGroupName());
 
         addButton("＋ تسجيل حصة جديدة", this::addSession);
+        addButton("إدارة تلاميذ الفوج", this::showStudents);
+
         addText("سجل الحصص:");
 
-        Cursor c = db.rawQuery(
+        Cursor c = helper.getReadableDatabase().rawQuery(
                 "SELECT id,session_date,start_time,end_time," +
                 "present_count,price_per_student,notes " +
                 "FROM group_sessions WHERE group_id=? ORDER BY id DESC",
@@ -228,19 +248,22 @@ public class MainActivity extends AppCompatActivity {
             double income = count * price;
             total += income;
 
-            String details =
+            addText(
                     "التاريخ: " + date +
                     "\nالوقت: " + safe(start) + " - " + safe(end) +
                     "\nعدد الحاضرين: " + count +
                     "\nسعر التلميذ: " + price +
                     "\nمداخيل الحصة: " + income +
-                    "\nملاحظات: " + safe(notes);
+                    "\nملاحظات: " + safe(notes)
+            );
 
-            addText("------------------------");
-            addText(details);
+            addButton("تسجيل حضور وغياب هذه الحصة",
+                    () -> recordAttendance(sessionId));
 
-            addButton("حذف هذه الحصة", () -> confirmDelete(sessionId));
+            addButton("حذف هذه الحصة",
+                    () -> confirmDelete(sessionId));
         }
+
         c.close();
 
         addText("------------------------");
@@ -252,9 +275,9 @@ public class MainActivity extends AppCompatActivity {
     private void addSession() {
         LinearLayout form = new LinearLayout(this);
         form.setOrientation(LinearLayout.VERTICAL);
-        form.setPadding(20, 5, 20, 5);
+        form.setPadding(15, 5, 15, 5);
 
-        EditText date = field("التاريخ مثال: 2026-12-20");
+        EditText date = field("التاريخ");
         date.setText(new SimpleDateFormat(
                 "yyyy-MM-dd", Locale.getDefault()).format(new Date()));
 
@@ -266,7 +289,7 @@ public class MainActivity extends AppCompatActivity {
         EditText price = field("سعر التلميذ");
         price.setInputType(8194);
 
-        EditText notes = field("ملاحظات (اختياري)");
+        EditText notes = field("ملاحظات اختيارية");
 
         form.addView(date);
         form.addView(start);
@@ -280,15 +303,18 @@ public class MainActivity extends AppCompatActivity {
                 .setView(form)
                 .setPositiveButton("حفظ الحصة", (dialog, which) -> {
                     try {
-                        String sessionDate = date.getText().toString().trim();
+                        String sessionDate =
+                                date.getText().toString().trim();
+
                         int present = Integer.parseInt(
                                 count.getText().toString().trim());
+
                         double studentPrice = Double.parseDouble(
                                 price.getText().toString().trim());
 
                         if (sessionDate.isEmpty() ||
                                 present < 0 || studentPrice < 0) {
-                            showMessage("تحقق من البيانات المدخلة");
+                            showMessage("تحقق من البيانات");
                             return;
                         }
 
@@ -314,18 +340,202 @@ public class MainActivity extends AppCompatActivity {
                         }
 
                     } catch (Exception e) {
-                        showMessage("أدخل عدد الحاضرين والسعر بشكل صحيح");
+                        showMessage("أدخل العدد والسعر بشكل صحيح");
                     }
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-    private EditText field(String hint) {
-        EditText edit = new EditText(this);
-        edit.setHint(hint);
-        edit.setTextSize(16);
-        return edit;
+    private void showStudents() {
+        prepare("تلاميذ " + getGroupName());
+
+        addButton("＋ إضافة تلميذ جديد", this::addStudent);
+
+        Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT s.id,s.name FROM students s " +
+                "INNER JOIN group_students gs ON s.id=gs.student_id " +
+                "WHERE gs.group_id=? ORDER BY s.name",
+                new String[]{String.valueOf(groupId)});
+
+        boolean empty = c.getCount() == 0;
+
+        while (c.moveToNext()) {
+            int studentId = c.getInt(0);
+            String studentName = c.getString(1);
+
+            addText("التلميذ: " + studentName);
+
+            addButton("إزالة من هذا الفوج",
+                    () -> removeStudent(studentId));
+        }
+
+        c.close();
+
+        if (empty) {
+            addText("لم تتم إضافة تلاميذ لهذا الفوج بعد.");
+        }
+
+        addText("ملاحظة: تسجيل الأسماء لمتابعة الانضباط فقط، ولا يغيّر الحساب المالي.");
+
+        addButton("العودة إلى الفوج", this::showGroupDetails);
+    }
+
+    private void addStudent() {
+        EditText input = field("الاسم الكامل للتلميذ");
+
+        new AlertDialog.Builder(this)
+                .setTitle("إضافة تلميذ")
+                .setView(input)
+                .setPositiveButton("حفظ", (d, w) -> {
+                    String name = input.getText().toString().trim();
+
+                    if (name.isEmpty()) {
+                        showMessage("أدخل اسم التلميذ");
+                        return;
+                    }
+
+                    SQLiteDatabase db = helper.getWritableDatabase();
+                    db.beginTransaction();
+
+                    try {
+                        ContentValues student = new ContentValues();
+                        student.put("school_id", schoolId);
+                        student.put("name", name);
+
+                        long studentId = db.insert(
+                                "students", null, student);
+
+                        if (studentId == -1) {
+                            throw new Exception("Student insert failed");
+                        }
+
+                        ContentValues link = new ContentValues();
+                        link.put("group_id", groupId);
+                        link.put("student_id", studentId);
+
+                        long linkId = db.insert(
+                                "group_students", null, link);
+
+                        if (linkId == -1) {
+                            throw new Exception("Group link failed");
+                        }
+
+                        db.setTransactionSuccessful();
+                        showStudents();
+
+                    } catch (Exception e) {
+                        showMessage("تعذرت إضافة التلميذ");
+                    } finally {
+                        db.endTransaction();
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void removeStudent(int studentId) {
+        new AlertDialog.Builder(this)
+                .setTitle("إزالة التلميذ")
+                .setMessage("هل تريد إزالة التلميذ من هذا الفوج؟")
+                .setPositiveButton("إزالة", (d, w) -> {
+                    helper.getWritableDatabase().delete(
+                            "group_students",
+                            "group_id=? AND student_id=?",
+                            new String[]{
+                                    String.valueOf(groupId),
+                                    String.valueOf(studentId)
+                            });
+
+                    showStudents();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void recordAttendance(int sessionId) {
+        ArrayList<Integer> ids = new ArrayList<>();
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<Boolean> states = new ArrayList<>();
+
+        Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT s.id,s.name FROM students s " +
+                "INNER JOIN group_students gs ON s.id=gs.student_id " +
+                "WHERE gs.group_id=? ORDER BY s.name",
+                new String[]{String.valueOf(groupId)});
+
+        while (c.moveToNext()) {
+            ids.add(c.getInt(0));
+            names.add(c.getString(1));
+            states.add(false);
+        }
+        c.close();
+
+        if (names.isEmpty()) {
+            showMessage("أضف التلاميذ إلى الفوج أولاً");
+            return;
+        }
+
+        Cursor attendance = helper.getReadableDatabase().rawQuery(
+                "SELECT student_id,status FROM group_attendance " +
+                "WHERE session_id=?",
+                new String[]{String.valueOf(sessionId)});
+
+        while (attendance.moveToNext()) {
+            int studentId = attendance.getInt(0);
+            String status = attendance.getString(1);
+
+            int index = ids.indexOf(studentId);
+
+            if (index >= 0) {
+                states.set(index, "حاضر".equals(status));
+            }
+        }
+        attendance.close();
+
+        String[] studentNames = names.toArray(new String[0]);
+        boolean[] checked = new boolean[states.size()];
+
+        for (int i = 0; i < states.size(); i++) {
+            checked[i] = states.get(i);
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("حدد التلاميذ الحاضرين")
+                .setMultiChoiceItems(studentNames, checked,
+                        (dialog, which, isChecked) -> {
+                            checked[which] = isChecked;
+                        })
+                .setPositiveButton("حفظ الحضور", (dialog, which) -> {
+                    SQLiteDatabase db = helper.getWritableDatabase();
+                    db.beginTransaction();
+
+                    try {
+                        for (int i = 0; i < ids.size(); i++) {
+                            ContentValues values = new ContentValues();
+                            values.put("session_id", sessionId);
+                            values.put("student_id", ids.get(i));
+                            values.put("status",
+                                    checked[i] ? "حاضر" : "غائب");
+
+                            db.insertWithOnConflict(
+                                    "group_attendance",
+                                    null,
+                                    values,
+                                    SQLiteDatabase.CONFLICT_REPLACE);
+                        }
+
+                        db.setTransactionSuccessful();
+                        showMessage("تم حفظ الحضور والغياب");
+
+                    } catch (Exception e) {
+                        showMessage("تعذر حفظ سجل الحضور");
+                    } finally {
+                        db.endTransaction();
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void confirmDelete(int sessionId) {
@@ -337,17 +547,10 @@ public class MainActivity extends AppCompatActivity {
                             "group_sessions",
                             "id=?",
                             new String[]{String.valueOf(sessionId)});
+
                     showGroupDetails();
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
-    }
-
-    private String safe(String value) {
-        return value == null || value.isEmpty() ? "-" : value;
-    }
-
-    private void showMessage(String message) {
-        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 }
