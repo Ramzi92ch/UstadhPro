@@ -20,6 +20,7 @@ public class SchoolManager {
     }
 
     public void showSchools() {
+
         SQLiteDatabase db = helper.getReadableDatabase();
 
         Cursor cursor = db.rawQuery(
@@ -31,11 +32,13 @@ public class SchoolManager {
         final String[] names = new String[cursor.getCount()];
 
         int i = 0;
+
         while (cursor.moveToNext()) {
             ids[i] = cursor.getLong(0);
             names[i] = cursor.getString(1);
             i++;
         }
+
         cursor.close();
 
         if (names.length == 0) {
@@ -55,6 +58,7 @@ public class SchoolManager {
     }
 
     private void showLevels(long schoolId, String school) {
+
         String[] levels = {
                 "ثانية متوسط",
                 "ثالثة متوسط",
@@ -65,6 +69,7 @@ public class SchoolManager {
         new AlertDialog.Builder(context)
                 .setTitle(school)
                 .setItems(levels, (dialog, which) -> {
+
                     if (which == 3) {
                         new IndividualManager(context).showMenu();
                     } else {
@@ -103,19 +108,26 @@ public class SchoolManager {
         final String[] names = new String[cursor.getCount()];
 
         int i = 0;
+
         while (cursor.moveToNext()) {
             ids[i] = cursor.getLong(0);
             names[i] = cursor.getString(1);
             i++;
         }
+
         cursor.close();
 
         new AlertDialog.Builder(context)
                 .setTitle(school + " - " + level)
                 .setItems(names, (dialog, which) -> {
-                    Toast.makeText(context,
-                            "الفوج: " + names[which],
-                            Toast.LENGTH_SHORT).show();
+
+                    GroupManager manager =
+                            new GroupManager(context);
+
+                    manager.showGroupMenu(
+                            school + " - " + names[which],
+                            level
+                    );
                 })
                 .setPositiveButton("إضافة فوج", (dialog, which) -> {
                     addGroup(schoolId, school, level);
@@ -156,12 +168,15 @@ public class SchoolManager {
                             .insert("groups_table", null, values);
 
                     if (result != -1) {
+
                         Toast.makeText(context,
                                 "تم حفظ الفوج بنجاح",
                                 Toast.LENGTH_SHORT).show();
 
                         showGroups(schoolId, school, level);
+
                     } else {
+
                         Toast.makeText(context,
                                 "تعذر حفظ الفوج",
                                 Toast.LENGTH_SHORT).show();
