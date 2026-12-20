@@ -1,6 +1,6 @@
+
 package com.ustadhpro.app;
 
-import android.content.Context;
 import android.app.Activity;
 
 public class AppNavigator {
@@ -11,28 +11,14 @@ public class AppNavigator {
         this.activity = activity;
     }
 
-    public void showSchools() {
-        SchoolManager manager =
-                new SchoolManager(activity);
-
-        manager.showSchools();
-    }
-
-    public void showGroups(String school, String level) {
+    public void openGroups(long schoolId, String schoolName, String level) {
         GroupManager manager =
-                new GroupManager(activity);
+                new GroupManager(activity, schoolId, schoolName, level);
 
-        manager.showGroupMenu(school, level);
+        manager.showGroups();
     }
 
-    public void showIndividuals() {
-        IndividualManager manager =
-                new IndividualManager(activity);
-
-        manager.showMenu();
-    }
-
-    public Context getContext() {
-        return activity;
+    public void openSchools() {
+        new SchoolManager(activity).showSchools();
     }
 }
