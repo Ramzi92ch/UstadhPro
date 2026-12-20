@@ -21,9 +21,7 @@ public class SchoolManager {
 
     public void showSchools() {
 
-        SQLiteDatabase db = helper.getReadableDatabase();
-
-        Cursor cursor = db.rawQuery(
+        Cursor cursor = helper.getReadableDatabase().rawQuery(
                 "SELECT id, name FROM schools ORDER BY id",
                 null
         );
@@ -32,27 +30,23 @@ public class SchoolManager {
         final String[] names = new String[cursor.getCount()];
 
         int i = 0;
-
         while (cursor.moveToNext()) {
             ids[i] = cursor.getLong(0);
             names[i] = cursor.getString(1);
             i++;
         }
-
         cursor.close();
 
         if (names.length == 0) {
-            Toast.makeText(context,
-                    "لا توجد مدارس",
+            Toast.makeText(context, "لا توجد مدارس",
                     Toast.LENGTH_SHORT).show();
             return;
         }
 
         new AlertDialog.Builder(context)
                 .setTitle("المدارس")
-                .setItems(names, (dialog, which) -> {
-                    showLevels(ids[which], names[which]);
-                })
+                .setItems(names, (dialog, which) ->
+                        showLevels(ids[which], names[which]))
                 .setNegativeButton("إغلاق", null)
                 .show();
     }
@@ -89,9 +83,7 @@ public class SchoolManager {
             String school,
             String level) {
 
-        SQLiteDatabase db = helper.getReadableDatabase();
-
-        Cursor cursor = db.query(
+        Cursor cursor = helper.getReadableDatabase().query(
                 "groups_table",
                 new String[]{"id", "group_name"},
                 "school_id = ? AND level = ?",
@@ -108,13 +100,11 @@ public class SchoolManager {
         final String[] names = new String[cursor.getCount()];
 
         int i = 0;
-
         while (cursor.moveToNext()) {
             ids[i] = cursor.getLong(0);
             names[i] = cursor.getString(1);
             i++;
         }
-
         cursor.close();
 
         new AlertDialog.Builder(context)
@@ -125,13 +115,12 @@ public class SchoolManager {
                             new GroupManager(context);
 
                     manager.showGroupMenu(
-                            school + " - " + names[which],
-                            level
+                            ids[which],
+                            names[which]
                     );
                 })
-                .setPositiveButton("إضافة فوج", (dialog, which) -> {
-                    addGroup(schoolId, school, level);
-                })
+                .setPositiveButton("إضافة فوج", (dialog, which) ->
+                        addGroup(schoolId, school, level))
                 .setNegativeButton("رجوع", null)
                 .show();
     }
@@ -168,15 +157,12 @@ public class SchoolManager {
                             .insert("groups_table", null, values);
 
                     if (result != -1) {
-
                         Toast.makeText(context,
                                 "تم حفظ الفوج بنجاح",
                                 Toast.LENGTH_SHORT).show();
 
                         showGroups(schoolId, school, level);
-
                     } else {
-
                         Toast.makeText(context,
                                 "تعذر حفظ الفوج",
                                 Toast.LENGTH_SHORT).show();
