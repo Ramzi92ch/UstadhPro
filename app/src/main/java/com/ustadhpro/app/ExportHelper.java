@@ -1,139 +1,319 @@
-
 package com.ustadhpro.app;
 
+import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.os.Environment;
+import android.net.Uri;
+import android.content.Intent;
+import android.widget.Toast;
 
-import java.io.File;
-import java.io.FileWriter;
-import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.BufferedWriter;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 public class ExportHelper {
 
+    private final Activity activity;
     private final DatabaseHelper helper;
-    private final Context context;
 
-    public ExportHelper(Context context) {
-        this.context = context;
-        helper = new DatabaseHelper(context);
+    private static final int CREATE_FILE_REQUEST = 701;
+
+    private String exportContent = "";
+    private String exportName = "UstadhPro_Export.csv";
+
+    public ExportHelper(Activity activity) {
+        this.activity = activity;
+        this.helper = new DatabaseHelper(activity);
     }
 
-    public File exportGroups(long schoolId) throws IOException {
-        return exportQuery(
-                "groups",
-                "SELECT level,group_name,created_at " +
-                "FROM groups_table WHERE school_id=? ORDER BY level",
-                new String[]{String.valueOf(schoolId)}
+    public void exportSchools() {
+        exportTable(
+                "schools",
+                new String[]{"id", "name", "address", "phone", "created_at"},
+                "المؤسسات",
+                "UstadhPro_Schools.csv"
         );
     }
 
-    public File exportStudents(long schoolId) throws IOException {
-        return exportQuery(
+    public void exportGroups() {
+        exportTable(
+                "groups_table",
+                new String[]{"id", "school_id", "level", "group_name", "created_at"},
+                "الأفواج",
+                "UstadhPro_Groups.csv"
+        );
+    }
+
+    public void exportStudents() {
+        exportTable(
                 "students",
-                "SELECT name,phone,notes,created_at " +
-                "FROM students WHERE school_id=? ORDER BY name",
-                new String[]{String.valueOf(schoolId)}
+                new String[]{"id", "school_id", "name", "phone", "notes", "created_at"},
+                "التلاميذ",
+                "UstadhPro_Students.csv"
         );
     }
 
-    public File exportGroupSessions(long groupId)
-            throws IOException {
-        return exportQuery(
+    public void exportGroupSessions() {
+        exportTable(
                 "group_sessions",
-                "SELECT session_number,session_date,start_time,end_time," +
-                "present_count,absent_count,price_per_student,notes " +
-                "FROM group_sessions WHERE group_id=? " +
-                "ORDER BY session_number",
-                new String[]{String.valueOf(groupId)}
+                new String[]{
+                        "id", "group_id", "session_number",
+                        "session_date", "start_time", "end_time",
+                        "present_count", "absent_count",
+                        "price_per_student", "notes"
+                },
+                "الحصص الجماعية",
+                "UstadhPro_Group_Sessions.csv"
         );
     }
 
-    public File exportIndividualSessions(long studentId)
-            throws IOException {
-        return exportQuery(
-                "individual_sessions",
-                "SELECT session_date,start_time,end_time,amount,notes " +
-                "FROM individual_sessions WHERE student_id=? " +
-                "ORDER BY session_date",
-                new String[]{String.valueOf(studentId)}
-        );
-    }
-
-    public File exportGroupPayments(long groupId)
-            throws IOException {
-        return exportQuery(
+    public void exportGroupPayments() {
+        exportTable(
                 "group_payments",
-                "SELECT amount,payment_date,notes " +
-                "FROM group_payments WHERE group_id=? " +
-                "ORDER BY payment_date",
-                new String[]{String.valueOf(groupId)}
+                new String[]{
+                        "id", "group_id", "amount",
+                        "payment_date", "notes"
+                },
+                "مدفوعات الأفواج",
+                "UstadhPro_Group_Payments.csv"
         );
     }
 
-    public File exportIndividualPayments(long studentId)
-            throws IOException {
-        return exportQuery(
+    public void exportIndividualSessions() {
+        exportTable(
+                "individual_sessions",
+                new String[]{
+                        "id", "student_id", "session_date",
+                        "start_time", "end_time", "amount", "notes"
+                },
+                "الحصص الفردية",
+                "UstadhPro_Individual_Sessions.csv"
+        );
+    }
+
+    public void exportIndividualPayments() {
+        exportTable(
                 "individual_payments",
-                "SELECT amount,payment_date,notes " +
-                "FROM individual_payments WHERE student_id=? " +
-                "ORDER BY payment_date",
-                new String[]{String.valueOf(studentId)}
+                new String[]{
+                        "id", "student_id", "amount",
+                        "payment_date", "notes"
+                },
+                "مدفوعات التلاميذ",
+                "UstadhPro_Individual_Payments.csv"
         );
     }
 
-    private File exportQuery(String name, String sql,
-                             String[] args) throws IOException {
+    public void exportAll() {
 
-        File directory = new File(
-                context.getExternalFilesDir(
-                        Environment.DIRECTORY_DOCUMENTS
-                ),
-                "UstadhPro"
-        );
+        StringBuilder csv = new StringBuilder();
 
-        if (!directory.exists() && !directory.mkdirs()) {
-            throw new IOException("تعذر إنشاء مجلد التصدير");
+        appendTable(csv, "المؤسسات", "schools",
+                new String[]{"id", "name", "address", "phone", "created_at"});
+
+        appendTable(csv, "الأفواج", "groups_table",
+                new String[]{"id", "school_id", "level", "group_name", "created_at"});
+
+        appendTable(csv, "التلاميذ", "students",
+                new String[]{"id", "school_id", "name", "phone", "notes", "created_at"});
+
+        appendTable(csv, "الحصص الجماعية", "group_sessions",
+                new String[]{
+                        "id", "group_id", "session_number",
+                        "session_date", "start_time", "end_time",
+                        "present_count", "absent_count",
+                        "price_per_student", "notes"
+                });
+
+        appendTable(csv, "مدفوعات الأفواج", "group_payments",
+                new String[]{"id", "group_id", "amount", "payment_date", "notes"});
+
+        appendTable(csv, "الحصص الفردية", "individual_sessions",
+                new String[]{
+                        "id", "student_id", "session_date",
+                        "start_time", "end_time", "amount", "notes"
+                });
+
+        appendTable(csv, "مدفوعات التلاميذ", "individual_payments",
+                new String[]{"id", "student_id", "amount", "payment_date", "notes"});
+
+        exportContent = csv.toString();
+        exportName = "UstadhPro_Full_Export.csv";
+
+        createFile();
+    }
+
+    private void exportTable(
+            String table,
+            String[] columns,
+            String title,
+            String fileName) {
+
+        StringBuilder csv = new StringBuilder();
+
+        appendTable(csv, title, table, columns);
+
+        exportContent = csv.toString();
+        exportName = fileName;
+
+        createFile();
+    }
+
+    private void appendTable(
+            StringBuilder csv,
+            String title,
+            String table,
+            String[] columns) {
+
+        csv.append(escape(title)).append("\n");
+
+        for (int i = 0; i < columns.length; i++) {
+            csv.append(escape(columns[i]));
+
+            if (i < columns.length - 1) {
+                csv.append(",");
+            }
         }
 
-        File file = new File(
-                directory,
-                name + "_" + System.currentTimeMillis() + ".csv"
-        );
+        csv.append("\n");
 
         SQLiteDatabase db = helper.getReadableDatabase();
+        Cursor cursor = null;
 
-        try (Cursor cursor = db.rawQuery(sql, args);
-             FileWriter writer = new FileWriter(file)) {
+        try {
+            StringBuilder query = new StringBuilder("SELECT ");
 
-            int columns = cursor.getColumnCount();
+            for (int i = 0; i < columns.length; i++) {
+                query.append("\"").append(columns[i]).append("\"");
 
-            for (int i = 0; i < columns; i++) {
-                if (i > 0) writer.append(',');
-                writer.append(csv(cursor.getColumnName(i)));
+                if (i < columns.length - 1) {
+                    query.append(",");
+                }
             }
 
-            writer.append("\n");
+            query.append(" FROM \"").append(table).append("\"");
+
+            cursor = db.rawQuery(query.toString(), null);
 
             while (cursor.moveToNext()) {
-                for (int i = 0; i < columns; i++) {
-                    if (i > 0) writer.append(',');
-                    writer.append(csv(cursor.getString(i)));
+
+                for (int i = 0; i < columns.length; i++) {
+
+                    String value = cursor.isNull(i)
+                            ? ""
+                            : cursor.getString(i);
+
+                    csv.append(escape(value));
+
+                    if (i < columns.length - 1) {
+                        csv.append(",");
+                    }
                 }
-                writer.append("\n");
+
+                csv.append("\n");
             }
 
-            writer.flush();
+        } catch (Exception e) {
+
+            csv.append("Export error: ")
+                    .append(escape(e.getMessage()))
+                    .append("\n");
+
+        } finally {
+
+            if (cursor != null) {
+                cursor.close();
+            }
         }
 
-        return file;
+        csv.append("\n\n");
     }
 
-    private String csv(String value) {
-        if (value == null) return "\"\"";
+    private String escape(String value) {
 
-        String escaped = value.replace("\"", "\"\"");
-        return "\"" + escaped + "\"";
+        if (value == null) {
+            return "\"\"";
+        }
+
+        String safe = value
+                .replace("\"", "\"\"")
+                .replace("\r", " ")
+                .replace("\n", " ");
+
+        return "\"" + safe + "\"";
+    }
+
+    private void createFile() {
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("text/csv");
+        intent.putExtra(Intent.EXTRA_TITLE, exportName);
+
+        activity.startActivityForResult(intent, CREATE_FILE_REQUEST);
+    }
+
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+
+        if (requestCode != CREATE_FILE_REQUEST) {
+            return;
+        }
+
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            return;
+        }
+
+        Uri uri = data.getData();
+
+        if (uri == null) {
+            return;
+        }
+
+        writeFile(uri);
+    }
+
+    private void writeFile(Uri uri) {
+
+        try {
+
+            OutputStream output = activity
+                    .getContentResolver()
+                    .openOutputStream(uri);
+
+            if (output == null) {
+                throw new Exception("تعذر فتح الملف");
+            }
+
+            BufferedWriter writer = new BufferedWriter(
+                    new OutputStreamWriter(
+                            output,
+                            StandardCharsets.UTF_8
+                    )
+            );
+
+            writer.write('\uFEFF');
+            writer.write(exportContent);
+            writer.flush();
+            writer.close();
+
+            Toast.makeText(
+                    activity,
+                    "تم تصدير البيانات بنجاح",
+                    Toast.LENGTH_LONG
+            ).show();
+
+        } catch (Exception e) {
+
+            Toast.makeText(
+                    activity,
+                    "فشل التصدير: " + e.getMessage(),
+                    Toast.LENGTH_LONG
+            ).show();
+        }
     }
 }
