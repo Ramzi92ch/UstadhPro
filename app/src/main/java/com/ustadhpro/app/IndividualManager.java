@@ -648,4 +648,22 @@ public class IndividualManager {
                 "SELECT id,amount,payment_date,notes " +
                 "FROM individual_payments WHERE student_id=? " +
                 "ORDER BY payment_date DESC,id DESC",
-                new String[]{Str
+                new String[]{
+                                    String.valueOf(studentId),
+                                    String.valueOf(schoolId)
+                            });
+
+                    db.close();
+
+                    if (result > 0) {
+                        message("تم حذف التلميذ");
+                        showStudents();
+                    } else {
+                        message("تعذر حذف التلميذ");
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+}
+
