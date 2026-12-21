@@ -92,7 +92,6 @@ public class IndividualManager {
         LinearLayout layout = vertical();
         layout.setPadding(18, 16, 18, 16);
         layout.setBackground(shape(Color.WHITE, 22));
-
         return layout;
     }
 
@@ -116,8 +115,7 @@ public class IndividualManager {
 
     private void space(LinearLayout layout, int height) {
         View view = new View(activity);
-        view.setLayoutParams(new LinearLayout.LayoutParams(
-                1, height));
+        view.setLayoutParams(new LinearLayout.LayoutParams(1, height));
         layout.addView(view);
     }
 
@@ -127,22 +125,18 @@ public class IndividualManager {
         root.setBackgroundColor(background);
 
         root.addView(header(title));
-
         space(root, 15);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
         scroll.addView(content);
 
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                -1, 0, 1));
-
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         activity.setContentView(root);
     }
 
     private void message(String value) {
-        Toast.makeText(activity, value,
-                Toast.LENGTH_SHORT).show();
+        Toast.makeText(activity, value, Toast.LENGTH_SHORT).show();
     }
 
     private String money(double amount) {
@@ -157,30 +151,26 @@ public class IndividualManager {
         LinearLayout layout = vertical();
         layout.setPadding(4, 4, 4, 4);
 
-        TextView subtitle = text(
+        layout.addView(text(
                 "إدارة التلاميذ والحصص الفردية",
-                16, dark, true);
-        layout.addView(subtitle);
+                16, dark, true));
 
         addSpace(layout);
 
         addMenuCard(layout, "إضافة تلميذ",
-                "تسجيل تلميذ جديد",
-                this::addStudent);
+                "تسجيل تلميذ جديد", this::addStudent);
 
         addMenuCard(layout, "قائمة التلاميذ",
-                "عرض وإدارة التلاميذ",
-                this::showStudents);
+                "عرض وإدارة التلاميذ", this::showStudents);
 
         addMenuCard(layout, "الملخص المالي",
-                "متابعة المداخيل والمدفوعات",
-                this::showSummary);
+                "متابعة المداخيل والمدفوعات", this::showSummary);
 
         addSpace(layout);
 
         layout.addView(button("العودة إلى المؤسسات",
                 navy,
-                () -> new SchoolManager(activity).showSchools()));
+                v -> new SchoolManager(activity).showSchools()));
 
         page("الحصص الفردية", layout);
     }
@@ -206,10 +196,8 @@ public class IndividualManager {
 
         EditText name = field("اسم التلميذ",
                 InputType.TYPE_CLASS_TEXT);
-
         EditText phone = field("رقم الهاتف",
                 InputType.TYPE_CLASS_PHONE);
-
         EditText notes = field("ملاحظات",
                 InputType.TYPE_CLASS_TEXT);
 
@@ -231,10 +219,8 @@ public class IndividualManager {
             ContentValues values = new ContentValues();
             values.put("school_id", schoolId);
             values.put("name", student);
-            values.put("phone",
-                    phone.getText().toString().trim());
-            values.put("notes",
-                    notes.getText().toString().trim());
+            values.put("phone", phone.getText().toString().trim());
+            values.put("notes", notes.getText().toString().trim());
 
             long result = helper.getWritableDatabase().insert(
                     "students", null, values);
@@ -254,9 +240,7 @@ public class IndividualManager {
         LinearLayout layout = vertical();
         layout.setPadding(4, 4, 4, 4);
 
-        SQLiteDatabase db = helper.getReadableDatabase();
-
-        Cursor cursor = db.query(
+        Cursor cursor = helper.getReadableDatabase().query(
                 "students",
                 new String[]{"id", "name", "phone"},
                 "school_id=?",
@@ -276,7 +260,6 @@ public class IndividualManager {
                 final String phone = cursor.getString(2);
 
                 LinearLayout item = card();
-
                 item.addView(text(name, 18, navy, true));
 
                 if (phone != null && !phone.isEmpty()) {
@@ -286,13 +269,11 @@ public class IndividualManager {
 
                 space(item, 10);
 
-                item.addView(button("فتح ملف التلميذ",
-                        blue,
-                        v -> {
-                            studentId = id;
-                            studentName = name;
-                            showStudentMenu();
-                        }));
+                item.addView(button("فتح ملف التلميذ", blue, v -> {
+                    studentId = id;
+                    studentName = name;
+                    showStudentMenu();
+                }));
 
                 layout.addView(item);
                 addSpace(layout);
@@ -323,24 +304,19 @@ public class IndividualManager {
         addSpace(layout);
 
         addMenuCard(layout, "إضافة حصة",
-                "تسجيل حصة فردية جديدة",
-                this::addSession);
+                "تسجيل حصة فردية جديدة", this::addSession);
 
         addMenuCard(layout, "سجل الحصص",
-                "عرض الحصص المسجلة",
-                this::showSessions);
+                "عرض الحصص المسجلة", this::showSessions);
 
         addMenuCard(layout, "إضافة دفعة",
-                "تسجيل المبلغ المدفوع",
-                this::addPayment);
+                "تسجيل المبلغ المدفوع", this::addPayment);
 
         addMenuCard(layout, "سجل المدفوعات",
-                "عرض الدفعات السابقة",
-                this::showPayments);
+                "عرض الدفعات السابقة", this::showPayments);
 
         addMenuCard(layout, "الملخص المالي",
-                "حساب المستحقات والمدفوعات",
-                this::showSummary);
+                "حساب المستحقات والمدفوعات", this::showSummary);
 
         addMenuCard(layout, "تعديل بيانات التلميذ",
                 "تغيير الاسم أو الهاتف أو الملاحظات",
@@ -362,17 +338,13 @@ public class IndividualManager {
 
         EditText date = field("التاريخ مثال 2026-12-21",
                 InputType.TYPE_CLASS_DATETIME);
-
         EditText start = field("وقت البداية مثال 14:00",
                 InputType.TYPE_CLASS_DATETIME);
-
         EditText end = field("وقت النهاية مثال 15:30",
                 InputType.TYPE_CLASS_DATETIME);
-
         EditText amount = field("مبلغ الحصة بالدينار",
                 InputType.TYPE_CLASS_NUMBER
                         | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-
         EditText notes = field("ملاحظات",
                 InputType.TYPE_CLASS_TEXT);
 
@@ -388,10 +360,8 @@ public class IndividualManager {
         addSpace(layout);
 
         layout.addView(button("حفظ الحصة", blue, v -> {
-            String sessionDate =
-                    date.getText().toString().trim();
-            String value =
-                    amount.getText().toString().trim();
+            String sessionDate = date.getText().toString().trim();
+            String value = amount.getText().toString().trim();
 
             if (sessionDate.isEmpty() || value.isEmpty()) {
                 message("أدخل التاريخ ومبلغ الحصة");
@@ -414,13 +384,10 @@ public class IndividualManager {
             ContentValues values = new ContentValues();
             values.put("student_id", studentId);
             values.put("session_date", sessionDate);
-            values.put("start_time",
-                    start.getText().toString().trim());
-            values.put("end_time",
-                    end.getText().toString().trim());
+            values.put("start_time", start.getText().toString().trim());
+            values.put("end_time", end.getText().toString().trim());
             values.put("amount", total);
-            values.put("notes",
-                    notes.getText().toString().trim());
+            values.put("notes", notes.getText().toString().trim());
 
             long result = helper.getWritableDatabase().insert(
                     "individual_sessions", null, values);
@@ -443,8 +410,7 @@ public class IndividualManager {
         Cursor cursor = helper.getReadableDatabase().query(
                 "individual_sessions",
                 new String[]{"id", "session_date",
-                        "start_time", "end_time",
-                        "amount", "notes"},
+                        "start_time", "end_time", "amount", "notes"},
                 "student_id=?",
                 new String[]{String.valueOf(studentId)},
                 null, null, "id DESC");
@@ -454,8 +420,7 @@ public class IndividualManager {
         try {
             if (cursor.getCount() == 0) {
                 layout.addView(text(
-                        "لا توجد حصص مسجلة",
-                        15, gray, false));
+                        "لا توجد حصص مسجلة", 15, gray, false));
             }
 
             while (cursor.moveToNext()) {
@@ -468,13 +433,11 @@ public class IndividualManager {
                 total += amount;
 
                 LinearLayout item = card();
-
                 item.addView(text(date, 17, navy, true));
                 space(item, 5);
 
                 item.addView(text(
-                        "الوقت: " + safe(start) + " - "
-                                + safe(end),
+                        "الوقت: " + safe(start) + " - " + safe(end),
                         13, gray, false));
 
                 item.addView(text(
@@ -513,10 +476,8 @@ public class IndividualManager {
         EditText amount = field("المبلغ المدفوع",
                 InputType.TYPE_CLASS_NUMBER
                         | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-
         EditText date = field("تاريخ الدفع مثال 2026-12-21",
                 InputType.TYPE_CLASS_DATETIME);
-
         EditText notes = field("ملاحظات",
                 InputType.TYPE_CLASS_TEXT);
 
@@ -549,8 +510,7 @@ public class IndividualManager {
                 return;
             }
 
-            String paymentDate =
-                    date.getText().toString().trim();
+            String paymentDate = date.getText().toString().trim();
 
             if (paymentDate.isEmpty()) {
                 message("أدخل تاريخ الدفع");
@@ -561,8 +521,7 @@ public class IndividualManager {
             values.put("student_id", studentId);
             values.put("amount", total);
             values.put("payment_date", paymentDate);
-            values.put("notes",
-                    notes.getText().toString().trim());
+            values.put("notes", notes.getText().toString().trim());
 
             long result = helper.getWritableDatabase().insert(
                     "individual_payments", null, values);
@@ -584,8 +543,7 @@ public class IndividualManager {
 
         Cursor cursor = helper.getReadableDatabase().query(
                 "individual_payments",
-                new String[]{"id", "amount",
-                        "payment_date", "notes"},
+                new String[]{"id", "amount", "payment_date", "notes"},
                 "student_id=?",
                 new String[]{String.valueOf(studentId)},
                 null, null, "id DESC");
@@ -595,8 +553,7 @@ public class IndividualManager {
         try {
             if (cursor.getCount() == 0) {
                 layout.addView(text(
-                        "لا توجد مدفوعات مسجلة",
-                        15, gray, false));
+                        "لا توجد مدفوعات مسجلة", 15, gray, false));
             }
 
             while (cursor.moveToNext()) {
@@ -608,13 +565,11 @@ public class IndividualManager {
                 total += amount;
 
                 LinearLayout item = card();
-
                 item.addView(text(
                         money(amount), 18, blue, true));
 
                 item.addView(text(
-                        "التاريخ: " + safe(date),
-                        13, gray, false));
+                        "التاريخ: " + safe(date), 13, gray, false));
 
                 if (notes != null && !notes.isEmpty()) {
                     item.addView(text(notes, 13, gray, false));
@@ -652,14 +607,13 @@ public class IndividualManager {
                 .setTitle("حذف الدفعة")
                 .setMessage("هل تريد حذف هذه الدفعة؟")
                 .setPositiveButton("حذف", (dialog, which) -> {
-                    int deleted = helper.getWritableDatabase()
-                            .delete(
-                                    "individual_payments",
-                                    "id=? AND student_id=?",
-                                    new String[]{
-                                            String.valueOf(paymentId),
-                                            String.valueOf(studentId)
-                                    });
+                    int deleted = helper.getWritableDatabase().delete(
+                            "individual_payments",
+                            "id=? AND student_id=?",
+                            new String[]{
+                                    String.valueOf(paymentId),
+                                    String.valueOf(studentId)
+                            });
 
                     if (deleted > 0) {
                         message("تم حذف الدفعة");
@@ -707,22 +661,18 @@ public class IndividualManager {
 
         item.addView(text(title, 15, gray, true));
         space(item, 8);
-
-        item.addView(text(
-                money(amount), 23, color, true));
+        item.addView(text(money(amount), 23, color, true));
 
         parent.addView(item);
         addSpace(parent);
     }
 
     private double getSessionTotal() {
-        return getTotal(
-                "individual_sessions", "amount");
+        return getTotal("individual_sessions", "amount");
     }
 
     private double getPaymentTotal() {
-        return getTotal(
-                "individual_payments", "amount");
+        return getTotal("individual_payments", "amount");
     }
 
     private double getTotal(String table, String column) {
@@ -734,7 +684,6 @@ public class IndividualManager {
                 "student_id=?",
                 new String[]{String.valueOf(studentId)},
                 null, null, null);
-
         try {
             if (cursor.moveToFirst() && !cursor.isNull(0)) {
                 total = cursor.getDouble(0);
@@ -779,11 +728,9 @@ public class IndividualManager {
         }
 
         EditText name = field("اسم التلميذ",
-                InputType.TYPE_CLASS_TEXT);
-
+               InputType.TYPE_CLASS_TEXT);
         EditText phone = field("رقم الهاتف",
                 InputType.TYPE_CLASS_PHONE);
-
         EditText notes = field("ملاحظات",
                 InputType.TYPE_CLASS_TEXT);
 
@@ -799,8 +746,7 @@ public class IndividualManager {
         addSpace(layout);
 
         layout.addView(button("حفظ التعديلات", blue, v -> {
-            String newName =
-                    name.getText().toString().trim();
+            String newName = name.getText().toString().trim();
 
             if (newName.isEmpty()) {
                 message("اسم التلميذ مطلوب");
@@ -809,10 +755,8 @@ public class IndividualManager {
 
             ContentValues values = new ContentValues();
             values.put("name", newName);
-            values.put("phone",
-                    phone.getText().toString().trim());
-            values.put("notes",
-                    notes.getText().toString().trim());
+            values.put("phone", phone.getText().toString().trim());
+            values.put("notes", notes.getText().toString().trim());
 
             int updated = helper.getWritableDatabase().update(
                     "students",
@@ -831,7 +775,6 @@ public class IndividualManager {
                 message("لم يتم العثور على التلميذ");
             }
         }));
-
         page("تعديل بيانات التلميذ", layout);
     }
 
@@ -841,14 +784,13 @@ public class IndividualManager {
                 .setMessage(
                         "سيتم حذف التلميذ والحصص والمدفوعات المرتبطة به. هل تريد المتابعة؟")
                 .setPositiveButton("حذف", (dialog, which) -> {
-                    int deleted = helper.getWritableDatabase()
-                            .delete(
-                                    "students",
-                                    "id=? AND school_id=?",
-                                    new String[]{
-                                            String.valueOf(studentId),
-                                            String.valueOf(schoolId)
-                                    });
+                    int deleted = helper.getWritableDatabase().delete(
+                            "students",
+                            "id=? AND school_id=?",
+                            new String[]{
+                                    String.valueOf(studentId),
+                                    String.valueOf(schoolId)
+                            });
 
                     if (deleted > 0) {
                         message("تم حذف التلميذ");
