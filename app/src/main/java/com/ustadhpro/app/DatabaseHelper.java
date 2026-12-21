@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "UstadhProPro.db";
-    private static final int DATABASE_VERSION = 1;
+    private static final int DATABASE_VERSION = 2;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -44,6 +44,9 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "name TEXT NOT NULL," +
                 "phone TEXT," +
                 "notes TEXT," +
+                "level TEXT," +
+                "session_price REAL DEFAULT 0," +
+                "guardian_phone TEXT," +
                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
                 "FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE CASCADE)");
 
@@ -99,16 +102,25 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
                 "FOREIGN KEY(student_id) REFERENCES students(id) ON DELETE CASCADE)");
 
-        db.execSQL("CREATE INDEX idx_groups_school ON groups_table(school_id)");
-        db.execSQL("CREATE INDEX idx_students_school ON students(school_id)");
-        db.execSQL("CREATE INDEX idx_sessions_group ON group_sessions(group_id)");
-        db.execSQL("CREATE INDEX idx_individual_student ON individual_sessions(student_id)");
+        createIndexes(db);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db,
                           int oldVersion,
                           int newVersion) {
-        // تضاف ترقيات قاعدة البيانات هنا عند الحاجة.
+
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE students ADD COLUMN level TEXT");
+            db.execSQL("ALTER TABLE students ADD COLUMN session_price REAL DEFAULT 0");
+            db.execSQL("ALTER TABLE students ADD COLUMN guardian_phone TEXT");
+        }
+    }
+
+    private void createIndexes(SQLiteDatabase db) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_groups_school ON groups_table(school_id)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_students_school ON students(school_id)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_group ON group_sessions(group_id)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_individual_student ON individual_sessions(student_id)");
     }
 }
