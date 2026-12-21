@@ -1,117 +1,184 @@
-
 package com.ustadhpro.app;
 
-import android.content.Context;
-import android.database.sqlite.SQLiteDatabase;
-import android.os.Environment;
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.widget.Toast;
 
-import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 
 public class BackupHelper {
 
-    private final Context context;
+    private static final int REQUEST_BACKUP = 801;
+    private static final int REQUEST_RESTORE = 802;
+
     private static final String DATABASE_NAME = "UstadhProPro.db";
 
-    public BackupHelper(Context context) {
-        this.context = context;
+    private final Activity activity;
+
+    public BackupHelper(Activity activity) {
+        this.activity = activity;
     }
 
-    public File createBackup() throws IOException {
-        File source = context.getDatabasePath(DATABASE_NAME);
+    // إنشاء نسخة احتياطية
+    public void createBackup() {
 
-        if (!source.exists()) {
-            throw new IOException("قاعدة البيانات غير موجودة");
-        }
-
-        File directory = new File(
-                context.getExternalFilesDir(
-                        Environment.DIRECTORY_DOCUMENTS
-                ),
-                "UstadhPro/Backups"
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/octet-stream");
+        intent.putExtra(
+                Intent.EXTRA_TITLE,
+                "UstadhPro_Backup.db"
         );
 
-        if (!directory.exists() && !directory.mkdirs()) {
-            throw new IOException("تعذر إنشاء مجلد النسخ");
-        }
-
-        File backup = new File(directory,
-                "Backup_" + System.currentTimeMillis() + ".db");
-
-        copyFile(source, backup);
-        return backup;
+        activity.startActivityForResult(
+                intent,
+                REQUEST_BACKUP
+        );
     }
 
-    public void restoreBackup(File backup) throws IOException {
-        if (backup == null || !backup.exists()) {
-            throw new IOException("النسخة غير موجودة");
+    // اختيار ملف لاسترجاع النسخة الاحتياطية
+    public void restoreBackup() {
+
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+
+        activity.startActivityForResult(
+                intent,
+                REQUEST_RESTORE
+        );
+    }
+
+    // معالجة نتيجة اختيار الملف
+    public void onActivityResult(
+            int requestCode,
+            int resultCode,
+            Intent data) {
+
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            return;
         }
 
-        File temporary = new File(
-                context.getFilesDir(), "restore_temp.db"
-        );
+        Uri uri = data.getData();
 
-        copyFile(backup, temporary);
+        if (uri == null) {
+            return;
+        }
 
-        SQLiteDatabase check = SQLiteDatabase.openDatabase(
-                temporary.getPath(), null,
-                SQLiteDatabase.OPEN_READONLY
-        );
+        if (requestCode == REQUEST_BACKUP) {
+            writeBackup(uri);
+        }
 
-        int version;
+        if (requestCode == REQUEST_RESTORE) {
+            restoreDatabase(uri);
+        }
+    }
+
+    // كتابة النسخة الاحتياطية
+    private void writeBackup(Uri uri) {
+
         try {
-            version = check.getVersion();
-        } finally {
-            check.close();
-        }
 
-        if (version != 1) {
-            temporary.delete();
-            throw new IOException("إصدار النسخة غير متوافق");
-        }
+            activity.getDatabasePath(DATABASE_NAME).getParentFile().mkdirs();
 
-        context.deleteDatabase(DATABASE_NAME);
+            activity.getDatabaseList();
 
-        File destination = context.getDatabasePath(DATABASE_NAME);
+            FileInputStream input = new FileInputStream(
+                    activity.getDatabasePath(DATABASE_NAME)
+            );
 
-        if (!destination.getParentFile().exists()
-                && !destination.getParentFile().mkdirs()) {
-            temporary.delete();
-            throw new IOException("تعذر تجهيز مجلد قاعدة البيانات");
-        }
+            OutputStream output =
+                    activity.getContentResolver()
+                            .openOutputStream(uri);
 
-        copyFile(temporary, destination);
-        temporary.delete();
-    }
-
-    private void copyFile(File source, File destination)
-            throws IOException {
-
-        try (FileInputStream input = new FileInputStream(source);
-             FileOutputStream output =
-                     new FileOutputStream(destination);
-             FileChannel in = input.getChannel();
-             FileChannel out = output.getChannel()) {
-
-            long position = 0;
-            long size = in.size();
-
-            while (position < size) {
-                long copied = in.transferTo(
-                        position, size - position, out
-                );
-
-                if (copied <= 0) {
-                    throw new IOException("فشل نسخ الملف");
-                }
-
-                position += copied;
+            if (output == null) {
+                input.close();
+                throw new IOException("تعذر فتح ملف النسخة الاحتياطية");
             }
 
-            out.force(true);
+            copy(input, output);
+
+            input.close();
+            output.close();
+
+            Toast.makeText(
+                    activity,
+                    "تم إنشاء النسخة الاحتياطية بنجاح",
+                    Toast.LENGTH_LONG
+            ).show();
+
+        } catch (Exception e) {
+
+            Toast.makeText(
+                    activity,
+                    "فشل إنشاء النسخة: " + e.getMessage(),
+                    Toast.LENGTH_LONG
+            ).show();
         }
+    }
+
+    // استرجاع قاعدة البيانات
+    private void restoreDatabase(Uri uri) {
+
+        try {
+
+            // إغلاق اتصال قاعدة البيانات قبل الاستبدال
+            DatabaseHelper helper =
+                    new DatabaseHelper(activity);
+
+            helper.close();
+
+            FileOutputStream output = new FileOutputStream(
+                    activity.getDatabasePath(DATABASE_NAME)
+            );
+
+            InputStream input =
+                    activity.getContentResolver()
+                            .openInputStream(uri);
+
+            if (input == null) {
+                output.close();
+                throw new IOException("تعذر قراءة ملف النسخة");
+            }
+
+            copy(input, output);
+
+            input.close();
+            output.close();
+
+            Toast.makeText(
+                    activity,
+                    "تم استرجاع النسخة الاحتياطية. أعد تشغيل التطبيق.",
+                    Toast.LENGTH_LONG
+            ).show();
+
+        } catch (Exception e) {
+
+            Toast.makeText(
+                    activity,
+                    "فشل استرجاع النسخة: " + e.getMessage(),
+                    Toast.LENGTH_LONG
+            ).show();
+        }
+    }
+
+    // نسخ البيانات
+    private void copy(
+            InputStream input,
+            OutputStream output) throws IOException {
+
+        byte[] buffer = new byte[8192];
+        int length;
+
+        while ((length = input.read(buffer)) != -1) {
+            output.write(buffer, 0, length);
+        }
+
+        output.flush();
     }
 }
