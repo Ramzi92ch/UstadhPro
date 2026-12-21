@@ -3,8 +3,10 @@ package com.ustadhpro.app;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.database.sqlite.SQLiteDatabase;
 import android.widget.Toast;
 
+import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -19,12 +21,13 @@ public class BackupHelper {
     private static final String DATABASE_NAME = "UstadhProPro.db";
 
     private final Activity activity;
+    private final DatabaseHelper helper;
 
     public BackupHelper(Activity activity) {
         this.activity = activity;
+        this.helper = new DatabaseHelper(activity);
     }
 
-    // إنشاء نسخة احتياطية
     public void createBackup() {
 
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
@@ -35,26 +38,18 @@ public class BackupHelper {
                 "UstadhPro_Backup.db"
         );
 
-        activity.startActivityForResult(
-                intent,
-                REQUEST_BACKUP
-        );
+        activity.startActivityForResult(intent, REQUEST_BACKUP);
     }
 
-    // اختيار ملف لاسترجاع النسخة الاحتياطية
     public void restoreBackup() {
 
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("*/*");
 
-        activity.startActivityForResult(
-                intent,
-                REQUEST_RESTORE
-        );
+        activity.startActivityForResult(intent, REQUEST_RESTORE);
     }
 
-    // معالجة نتيجة اختيار الملف
     public void onActivityResult(
             int requestCode,
             int resultCode,
@@ -72,102 +67,73 @@ public class BackupHelper {
 
         if (requestCode == REQUEST_BACKUP) {
             writeBackup(uri);
-        }
-
-        if (requestCode == REQUEST_RESTORE) {
+        } else if (requestCode == REQUEST_RESTORE) {
             restoreDatabase(uri);
         }
     }
 
-    // كتابة النسخة الاحتياطية
     private void writeBackup(Uri uri) {
 
+        File database = activity.getDatabasePath(DATABASE_NAME);
+
+        if (!database.exists()) {
+            showMessage("قاعدة البيانات غير موجودة");
+            return;
+        }
+
         try {
+            helper.close();
 
-            activity.getDatabasePath(DATABASE_NAME).getParentFile().mkdirs();
+            try (
+                    FileInputStream input = new FileInputStream(database);
+                    OutputStream output =
+                            activity.getContentResolver().openOutputStream(uri)
+            ) {
 
-            activity.getDatabaseList();
+                if (output == null) {
+                    throw new IOException("تعذر فتح ملف النسخة الاحتياطية");
+                }
 
-            FileInputStream input = new FileInputStream(
-                    activity.getDatabasePath(DATABASE_NAME)
-            );
-
-            OutputStream output =
-                    activity.getContentResolver()
-                            .openOutputStream(uri);
-
-            if (output == null) {
-                input.close();
-                throw new IOException("تعذر فتح ملف النسخة الاحتياطية");
+                copy(input, output);
             }
 
-            copy(input, output);
-
-            input.close();
-            output.close();
-
-            Toast.makeText(
-                    activity,
-                    "تم إنشاء النسخة الاحتياطية بنجاح",
-                    Toast.LENGTH_LONG
-            ).show();
+            showMessage("تم إنشاء النسخة الاحتياطية بنجاح");
 
         } catch (Exception e) {
-
-            Toast.makeText(
-                    activity,
-                    "فشل إنشاء النسخة: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
+            showMessage("فشل إنشاء النسخة: " + e.getMessage());
         }
     }
 
-    // استرجاع قاعدة البيانات
     private void restoreDatabase(Uri uri) {
 
         try {
-
-            // إغلاق اتصال قاعدة البيانات قبل الاستبدال
-            DatabaseHelper helper =
-                    new DatabaseHelper(activity);
-
             helper.close();
 
-            FileOutputStream output = new FileOutputStream(
-                    activity.getDatabasePath(DATABASE_NAME)
-            );
+            File database = activity.getDatabasePath(DATABASE_NAME);
 
-            InputStream input =
-                    activity.getContentResolver()
-                            .openInputStream(uri);
+            try (
+                    InputStream input =
+                            activity.getContentResolver().openInputStream(uri);
+                    FileOutputStream output =
+                            new FileOutputStream(database)
+            ) {
 
-            if (input == null) {
-                output.close();
-                throw new IOException("تعذر قراءة ملف النسخة");
+                if (input == null) {
+                    throw new IOException("تعذر قراءة ملف النسخة");
+                }
+
+                copy(input, output);
             }
 
-            copy(input, output);
-
-            input.close();
-            output.close();
-
-            Toast.makeText(
-                    activity,
-                    "تم استرجاع النسخة الاحتياطية. أعد تشغيل التطبيق.",
-                    Toast.LENGTH_LONG
-            ).show();
+            showMessage(
+                    "تم استرجاع الملف. أغلق التطبيق وأعد فتحه."
+            );
 
         } catch (Exception e) {
-
-            Toast.makeText(
-                    activity,
-                    "فشل استرجاع النسخة: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
+            showMessage("فشل الاسترجاع: " + e.getMessage());
         }
     }
 
-    // نسخ البيانات
     private void copy(
             InputStream input,
             OutputStream output) throws IOException {
@@ -180,5 +146,14 @@ public class BackupHelper {
         }
 
         output.flush();
+    }
+
+    private void showMessage(String message) {
+
+        Toast.makeText(
+                activity,
+                message,
+                Toast.LENGTH_LONG
+        ).show();
     }
 }
