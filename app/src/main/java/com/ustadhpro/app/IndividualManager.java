@@ -6,8 +6,13 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
@@ -24,6 +29,8 @@ public class IndividualManager {
     private long studentId = -1;
     private String studentName = "";
 
+    private final int blue = Color.rgb(30, 64, 140);
+
     public IndividualManager(Context context, long schoolId,
                              String schoolName) {
         this.context = context;
@@ -33,37 +40,83 @@ public class IndividualManager {
     }
 
     public void showMenu() {
-        String[] options = {
-                "إضافة تلميذ جديد",
-                "قائمة التلاميذ",
-                "تسجيل حصة فردية",
-                "تسجيل دفعة مالية",
-                "السجل المالي"
-        };
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(20, 15, 20, 15);
+
+        TextView title = new TextView(context);
+        title.setText("الحصص الفردية");
+        title.setTextColor(blue);
+        title.setTextSize(22);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        layout.addView(title);
+
+        TextView subtitle = new TextView(context);
+        subtitle.setText(schoolName);
+        subtitle.setTextSize(14);
+        subtitle.setTextColor(Color.GRAY);
+        subtitle.setGravity(Gravity.CENTER);
+        layout.addView(subtitle);
+
+        addMenuCard(layout, "➕ إضافة تلميذ جديد",
+                "تسجيل تلميذ وبياناته", this::addStudent);
+
+        addMenuCard(layout, "👨‍🎓 قائمة التلاميذ",
+                "عرض ملفات التلاميذ وإدارتها", this::showStudents);
+
+        addMenuCard(layout, "📚 تسجيل حصة فردية",
+                "اختيار التلميذ وتسجيل حصة", () -> chooseStudent(0));
+
+        addMenuCard(layout, "💰 تسجيل دفعة مالية",
+                "تسجيل دفعة من أحد التلاميذ", () -> chooseStudent(1));
+
+        addMenuCard(layout, "📊 السجل المالي",
+                "متابعة المستحقات والمدفوعات", () -> chooseStudent(2));
 
         new AlertDialog.Builder(context)
-                .setTitle("الحصص الفردية - " + schoolName)
-                .setItems(options, (dialog, which) -> {
-                    switch (which) {
-                        case 0:
-                            addStudent();
-                            break;
-                        case 1:
-                            showStudents();
-                            break;
-                        case 2:
-                            chooseStudent(0);
-                            break;
-                        case 3:
-                            chooseStudent(1);
-                            break;
-                        case 4:
-                            chooseStudent(2);
-                            break;
-                    }
-                })
+                .setView(layout)
                 .setNegativeButton("إغلاق", null)
                 .show();
+    }
+
+    private void addMenuCard(LinearLayout parent, String title,
+                             String description, Runnable action) {
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(18, 14, 18, 14);
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadius(22);
+        bg.setStroke(2, Color.rgb(225, 230, 240));
+        card.setBackground(bg);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.setMargins(0, 10, 0, 5);
+        card.setLayoutParams(params);
+
+        TextView heading = new TextView(context);
+        heading.setText(title);
+        heading.setTextSize(17);
+        heading.setTextColor(blue);
+        heading.setTypeface(null, Typeface.BOLD);
+
+        TextView detail = new TextView(context);
+        detail.setText(description);
+        detail.setTextSize(13);
+        detail.setTextColor(Color.GRAY);
+        detail.setPadding(0, 5, 0, 0);
+
+        card.addView(heading);
+        card.addView(detail);
+
+        card.setOnClickListener(v -> action.run());
+        parent.addView(card);
     }
 
     private EditText input(String hint) {
@@ -85,15 +138,19 @@ public class IndividualManager {
         LinearLayout layout = form();
 
         EditText name = input("اسم التلميذ");
-        EditText phone = input("رقم الهاتف");
+        EditText level = input("المستوى الدراسي");
+        EditText price = input("سعر الحصة");
+        EditText guardianPhone = input("رقم هاتف ولي الأمر");
         EditText notes = input("ملاحظات");
 
         layout.addView(name);
-        layout.addView(phone);
+        layout.addView(level);
+        layout.addView(price);
+        layout.addView(guardianPhone);
         layout.addView(notes);
 
         new AlertDialog.Builder(context)
-                .setTitle("إضافة تلميذ")
+                .setTitle("إضافة تلميذ جديد")
                 .setView(layout)
                 .setPositiveButton("حفظ", (dialog, which) -> {
                     String student = name.getText().toString().trim();
@@ -103,23 +160,40 @@ public class IndividualManager {
                         return;
                     }
 
+                    double sessionPrice;
+                    try {
+                        String p = price.getText().toString().trim();
+                        sessionPrice = p.isEmpty() ? 0 :
+                                Double.parseDouble(p);
+
+                        if (sessionPrice < 0) {
+                            toast("سعر الحصة غير صحيح");
+                            return;
+                        }
+                    } catch (Exception e) {
+                        toast("تحقق من سعر الحصة");
+                        return;
+                    }
+
                     ContentValues values = new ContentValues();
                     values.put("school_id", schoolId);
                     values.put("name", student);
+                    values.put("level",
+                            level.getText().toString().trim());
+                    values.put("session_price", sessionPrice);
+                    values.put("guardian_phone",
+                            guardianPhone.getText().toString().trim());
                     values.put("phone",
-                            phone.getText().toString().trim());
+                            guardianPhone.getText().toString().trim());
                     values.put("notes",
                             notes.getText().toString().trim());
 
-                    long result = databaseHelper
-                            .getWritableDatabase()
+                    long result = databaseHelper.getWritableDatabase()
                             .insert("students", null, values);
 
-                    if (result != -1) {
-                        toast("تمت إضافة التلميذ بنجاح");
-                    } else {
-                        toast("تعذرت إضافة التلميذ");
-                    }
+                    toast(result != -1
+                            ? "تمت إضافة التلميذ بنجاح"
+                            : "تعذرت إضافة التلميذ");
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
@@ -129,8 +203,8 @@ public class IndividualManager {
         SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
         Cursor cursor = db.rawQuery(
-                "SELECT id, name, phone FROM students " +
-                "WHERE school_id=? ORDER BY name",
+                "SELECT id, name, level, guardian_phone " +
+                "FROM students WHERE school_id=? ORDER BY name",
                 new String[]{String.valueOf(schoolId)}
         );
 
@@ -144,37 +218,58 @@ public class IndividualManager {
         long[] ids = new long[cursor.getCount()];
 
         int index = 0;
-
         while (cursor.moveToNext()) {
             ids[index] = cursor.getLong(0);
-            names[index] = cursor.getString(1);
 
-            String phone = cursor.getString(2);
+            String name = cursor.getString(1);
+            String level = cursor.getString(2);
+            String phone = cursor.getString(3);
+
+            names[index] = name;
+
+            if (level != null && !level.isEmpty()) {
+                names[index] += " - " + level;
+            }
+
             if (phone != null && !phone.isEmpty()) {
-                names[index] += " - " + phone;
+                names[index] += "\n" + phone;
             }
             index++;
         }
-
         cursor.close();
 
         new AlertDialog.Builder(context)
                 .setTitle("قائمة التلاميذ")
                 .setItems(names, (dialog, which) -> {
                     studentId = ids[which];
-                    studentName = names[which];
+                    loadStudentName();
                     showStudentMenu();
                 })
                 .setNegativeButton("عودة", (d, w) -> showMenu())
                 .show();
     }
 
+    private void loadStudentName() {
+        Cursor cursor = databaseHelper.getReadableDatabase().rawQuery(
+                "SELECT name FROM students WHERE id=?",
+                new String[]{String.valueOf(studentId)}
+        );
+
+        if (cursor.moveToFirst()) {
+            studentName = cursor.getString(0);
+        }
+        cursor.close();
+    }
+
     private void showStudentMenu() {
         String[] options = {
+                "بيانات التلميذ",
+                "تعديل بيانات التلميذ",
                 "تسجيل حصة",
                 "تسجيل دفعة",
                 "سجل الحصص",
                 "السجل المالي",
+                "حذف التلميذ",
                 "العودة"
         };
 
@@ -183,22 +278,177 @@ public class IndividualManager {
                 .setItems(options, (dialog, which) -> {
                     switch (which) {
                         case 0:
-                            addSession();
+                            showStudentDetails();
                             break;
                         case 1:
-                            addPayment();
+                            editStudent();
                             break;
                         case 2:
-                            showSessions();
+                            addSession();
                             break;
                         case 3:
-                            showFinancialSummary();
+                            addPayment();
                             break;
                         case 4:
-                            showMenu();
+                            showSessions();
+                            break;
+                        case 5:
+                            showFinancialSummary();
+                            break;
+                        case 6:
+                            deleteStudent();
+                            break;
+                        case 7:
+                            showStudents();
                             break;
                     }
                 })
+                .show();
+    }
+
+    private void showStudentDetails() {
+        Cursor cursor = databaseHelper.getReadableDatabase().rawQuery(
+                "SELECT name, level, session_price, guardian_phone " +
+                "FROM students WHERE id=?",
+                new String[]{String.valueOf(studentId)}
+        );
+
+        if (!cursor.moveToFirst()) {
+            cursor.close();
+            return;
+        }
+
+        String details =
+                "الاسم: " + cursor.getString(0) +
+                "\nالمستوى: " + cursor.getString(1) +
+                "\nسعر الحصة: " + cursor.getDouble(2) +
+                "\nهاتف ولي الأمر: " + cursor.getString(3);
+
+        cursor.close();
+
+        new AlertDialog.Builder(context)
+                .setTitle("بيانات التلميذ")
+                .setMessage(details)
+                .setPositiveButton("عودة", (d, w) -> showStudentMenu())
+                .show();
+    }
+
+    private void editStudent() {
+        Cursor cursor = databaseHelper.getReadableDatabase().rawQuery(
+                "SELECT name, level, session_price, guardian_phone, notes " +
+                "FROM students WHERE id=?",
+                new String[]{String.valueOf(studentId)}
+        );
+
+        if (!cursor.moveToFirst()) {
+            cursor.close();
+            toast("التلميذ غير موجود");
+            return;
+        }
+
+        String oldName = cursor.getString(0);
+        String oldLevel = cursor.getString(1);
+        double oldPrice = cursor.getDouble(2);
+        String oldPhone = cursor.getString(3);
+        String oldNotes = cursor.getString(4);
+        cursor.close();
+
+        LinearLayout layout = form();
+
+        EditText name = input("اسم التلميذ");
+        EditText level = input("المستوى الدراسي");
+        EditText price = input("سعر الحصة");
+        EditText phone = input("رقم هاتف ولي الأمر");
+        EditText notes = input("ملاحظات");
+
+        name.setText(oldName);
+        level.setText(oldLevel);
+        price.setText(String.valueOf(oldPrice));
+        phone.setText(oldPhone);
+        notes.setText(oldNotes);
+
+        layout.addView(name);
+        layout.addView(level);
+        layout.addView(price);
+        layout.addView(phone);
+        layout.addView(notes);
+
+        new AlertDialog.Builder(context)
+                .setTitle("تعديل بيانات التلميذ")
+                .setView(layout)
+                .setPositiveButton("حفظ التعديلات", (d, w) -> {
+                    String newName = name.getText().toString().trim();
+
+                    if (newName.isEmpty()) {
+                        toast("أدخل اسم التلميذ");
+                        return;
+                    }
+
+                    try {
+                        String p = price.getText().toString().trim();
+                        double newPrice = p.isEmpty() ? 0 :
+                                Double.parseDouble(p);
+
+                        if (newPrice < 0) {
+                            toast("سعر الحصة غير صحيح");
+                            return;
+                        }
+
+                        ContentValues values = new ContentValues();
+                        values.put("name", newName);
+                        values.put("level",
+                                level.getText().toString().trim());
+                        values.put("session_price", newPrice);
+                        values.put("guardian_phone",
+                                phone.getText().toString().trim());
+                        values.put("phone",
+                                phone.getText().toString().trim());
+                        values.put("notes",
+                                notes.getText().toString().trim());
+
+                        int updated = databaseHelper.getWritableDatabase()
+                                .update("students", values, "id=?",
+                                        new String[]{
+                                                String.valueOf(studentId)
+                                        });
+
+                        if (updated > 0) {
+                            studentName = newName;
+                            toast("تم تعديل بيانات التلميذ");
+                            showStudentMenu();
+                        } else {
+                            toast("تعذر تعديل البيانات");
+                        }
+
+                    } catch (Exception e) {
+                        toast("تحقق من سعر الحصة");
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void deleteStudent() {
+        new AlertDialog.Builder(context)
+                .setTitle("حذف التلميذ")
+                .setMessage("هل تريد حذف " + studentName +
+                        "؟ سيتم حذف سجلات حصصه ومدفوعاته أيضاً.")
+                .setPositiveButton("حذف", (d, w) -> {
+                    int deleted = databaseHelper.getWritableDatabase()
+                            .delete("students", "id=?",
+                                    new String[]{
+                                            String.valueOf(studentId)
+                                    });
+
+                    toast(deleted > 0
+                            ? "تم حذف التلميذ"
+                            : "تعذر حذف التلميذ");
+
+                    if (deleted > 0) {
+                        showStudents();
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
                 .show();
     }
 
@@ -257,6 +507,16 @@ public class IndividualManager {
 
         date.setText(today());
 
+        Cursor cursor = databaseHelper.getReadableDatabase().rawQuery(
+                "SELECT session_price FROM students WHERE id=?",
+                new String[]{String.valueOf(studentId)}
+        );
+
+        if (cursor.moveToFirst()) {
+            amount.setText(String.valueOf(cursor.getDouble(0)));
+        }
+        cursor.close();
+
         layout.addView(date);
         layout.addView(start);
         layout.addView(end);
@@ -288,10 +548,8 @@ public class IndividualManager {
                         values.put("notes",
                                 notes.getText().toString().trim());
 
-                        long result = databaseHelper
-                                .getWritableDatabase()
-                                .insert("individual_sessions",
-                                        null, values);
+                        long result = databaseHelper.getWritableDatabase()
+                                .insert("individual_sessions", null, values);
 
                         toast(result != -1
                                 ? "تم تسجيل الحصة بنجاح"
@@ -339,10 +597,8 @@ public class IndividualManager {
                         values.put("notes",
                                 notes.getText().toString().trim());
 
-                        long result = databaseHelper
-                                .getWritableDatabase()
-                                .insert("individual_payments",
-                                        null, values);
+                        long result = databaseHelper.getWritableDatabase()
+                                .insert("individual_payments", null, values);
 
                         toast(result != -1
                                 ? "تم تسجيل الدفعة بنجاح"
@@ -391,8 +647,7 @@ public class IndividualManager {
         new AlertDialog.Builder(context)
                 .setTitle("سجل حصص " + studentName)
                 .setMessage(result.toString())
-                .setPositiveButton("عودة", (d, w) ->
-                        showStudentMenu())
+                .setPositiveButton("عودة", (d, w) -> showStudentMenu())
                 .show();
     }
 
@@ -424,18 +679,18 @@ public class IndividualManager {
         }
         payments.close();
 
+        double remaining = totalSessions - totalPayments;
+
         String summary =
                 "التلميذ: " + studentName +
                 "\n\nإجمالي الحصص: " + totalSessions +
                 "\nإجمالي المدفوعات: " + totalPayments +
-                "\n\nالمبلغ المتبقي: " +
-                (totalSessions - totalPayments);
+                "\n\nالمبلغ المتبقي: " + remaining;
 
         new AlertDialog.Builder(context)
                 .setTitle("السجل المالي")
                 .setMessage(summary)
-                .setPositiveButton("عودة", (d, w) ->
-                        showStudentMenu())
+                .setPositiveButton("عودة", (d, w) -> showStudentMenu())
                 .show();
     }
 
@@ -446,10 +701,6 @@ public class IndividualManager {
     }
 
     private void toast(String message) {
-        Toast.makeText(
-                context,
-                message,
-                Toast.LENGTH_SHORT
-        ).show();
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show();
     }
 }
