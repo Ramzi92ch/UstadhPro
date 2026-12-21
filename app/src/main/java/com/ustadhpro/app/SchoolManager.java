@@ -2,6 +2,7 @@
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
@@ -11,7 +12,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -23,18 +25,27 @@ public class SchoolManager {
     private final Context context;
     private final DatabaseHelper databaseHelper;
 
-    private final int blue = Color.rgb(24, 54, 105);
-    private final int gold = Color.rgb(205, 165, 75);
-    private final int light = Color.rgb(245, 248, 253);
-    private final int dark = Color.rgb(35, 45, 65);
+    private Dialog currentDialog;
+
+    private final int BLUE = Color.rgb(5, 57, 135);
+    private final int DARK_BLUE = Color.rgb(3, 39, 99);
+    private final int GOLD = Color.rgb(224, 177, 39);
+    private final int BACKGROUND = Color.rgb(239, 244, 255);
+    private final int TEXT = Color.rgb(12, 43, 91);
+    private final int RED = Color.rgb(190, 55, 55);
 
     public SchoolManager(Context context) {
         this.context = context;
         this.databaseHelper = new DatabaseHelper(context);
     }
 
+    // =========================================
+    // شاشة المؤسسات التعليمية
+    // =========================================
+
     public void showSchools() {
-        ensureDefaultSchools();
+
+        closeCurrentDialog();
 
         SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
@@ -43,122 +54,124 @@ public class SchoolManager {
                 null
         );
 
-        LinearLayout list = new LinearLayout(context);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(12), dp(10), dp(12), dp(10));
-        list.setBackgroundColor(light);
+        LinearLayout content = createVerticalLayout();
+
+        TextView description = createText(
+                "اختر المؤسسة لإدارة مستوياتها وأفواجها",
+                14, TEXT, false
+        );
+        description.setGravity(Gravity.CENTER);
+        description.setPadding(0, dp(8), 0, dp(18));
+        content.addView(description);
+
+        if (cursor.getCount() == 0) {
+            TextView empty = createText(
+                    "لا توجد مؤسسات مضافة حالياً",
+                    17, TEXT, true
+            );
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(35), 0, dp(35));
+            content.addView(empty);
+        }
 
         while (cursor.moveToNext()) {
             long id = cursor.getLong(0);
             String name = cursor.getString(1);
-            list.addView(createSchoolCard(id, name));
+
+            content.addView(createSchoolCard(id, name));
         }
+
         cursor.close();
 
-        ScrollView scroll = new ScrollView(context);
-        scroll.addView(list);
+        TextView add = createMainButton(
+                "+ إضافة مؤسسة جديدة"
+        );
 
-        LinearLayout root = new LinearLayout(context);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(12), dp(12), dp(12), dp(8));
-        root.setBackgroundColor(light);
-
-        TextView header = new TextView(context);
-        header.setText("المؤسسات التعليمية");
-        header.setTextColor(Color.WHITE);
-        header.setTextSize(21);
-        header.setTypeface(null, Typeface.BOLD);
-        header.setGravity(Gravity.CENTER);
-        header.setPadding(dp(12), dp(20), dp(12), dp(20));
-        header.setBackground(round(blue, 18));
-
-        root.addView(header);
-
-        TextView hint = new TextView(context);
-        hint.setText("اختر المؤسسة لفتح مستوياتها وإدارة نشاطها");
-        hint.setTextColor(dark);
-        hint.setTextSize(13);
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(dp(5), dp(14), dp(5), dp(14));
-        root.addView(hint);
-
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                -1, 0, 1
-        ));
-
-        Button add = makeButton("+ إضافة مؤسسة جديدة", gold);
-        add.setTextColor(blue);
         add.setOnClickListener(v -> showAddSchool());
 
-        root.addView(add);
+        content.addView(add);
 
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setView(root)
-                .setNegativeButton("إغلاق", null)
-                .create();
-
-        dialog.show();
+        showPage(
+                "المؤسسات التعليمية",
+                "🏫",
+                content,
+                null
+        );
     }
 
     private LinearLayout createSchoolCard(long id, String name) {
-        LinearLayout card = new LinearLayout(context);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(15), dp(14), dp(15), dp(14));
-        card.setBackground(round(Color.WHITE, 16));
 
-        LinearLayout.LayoutParams cardParams =
-                new LinearLayout.LayoutParams(-1, -2);
-        cardParams.setMargins(0, dp(6), 0, dp(8));
-        card.setElevation(dp(3));
+        LinearLayout card = createCardContainer();
 
-        TextView title = new TextView(context);
-        title.setText("🏫  " + name);
-        title.setTextColor(blue);
-        title.setTextSize(18);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setGravity(Gravity.RIGHT);
+        TextView icon = createText("🏫", 35, BLUE, true);
+        icon.setGravity(Gravity.CENTER);
+        card.addView(icon);
+
+        TextView title = createText(
+                name, 21, BLUE, true
+        );
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(8), 0, dp(4));
         card.addView(title);
 
-        TextView subtitle = new TextView(context);
-        subtitle.setText("مؤسسة تعليمية");
-        subtitle.setTextColor(Color.GRAY);
-        subtitle.setTextSize(12);
-        subtitle.setGravity(Gravity.RIGHT);
-        subtitle.setPadding(0, dp(5), 0, dp(10));
+        TextView subtitle = createText(
+                "مؤسسة تعليمية",
+                13, TEXT, false
+        );
+        subtitle.setGravity(Gravity.CENTER);
         card.addView(subtitle);
 
         LinearLayout actions = new LinearLayout(context);
-        actions.setGravity(Gravity.CENTER);
         actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER);
+        actions.setPadding(0, dp(14), 0, 0);
 
-        Button open = makeButton("فتح المؤسسة", blue);
+        TextView open = createSmallButton(
+                "فتح المؤسسة", BLUE
+        );
+
+        TextView edit = createSmallButton(
+                "تعديل", GOLD
+        );
+        edit.setTextColor(DARK_BLUE);
+
+        TextView delete = createSmallButton(
+                "حذف", RED
+        );
+
         open.setOnClickListener(v -> showLevels(id, name));
-
-        Button edit = makeButton("تعديل", gold);
-        edit.setTextColor(blue);
         edit.setOnClickListener(v -> showEditSchool(id, name));
-
-        Button delete = makeButton("حذف", Color.rgb(180, 55, 55));
         delete.setOnClickListener(v -> confirmDeleteSchool(id, name));
 
         actions.addView(open, new LinearLayout.LayoutParams(
-                0, dp(44), 1
+                0, dp(45), 1
         ));
+
+        addHorizontalGap(actions, 7);
+
         actions.addView(edit, new LinearLayout.LayoutParams(
-                0, dp(44), 1
+                0, dp(45), 1
         ));
+
+        addHorizontalGap(actions, 7);
+
         actions.addView(delete, new LinearLayout.LayoutParams(
-                0, dp(44), 1
+                0, dp(45), 1
         ));
 
         card.addView(actions);
+
         card.setOnClickListener(v -> showLevels(id, name));
 
-        card.setTag(cardParams);
         return card;
     }
 
+    // =========================================
+    // إضافة مؤسسة
+    // =========================================
+
     private void showAddSchool() {
+
         LinearLayout form = createForm();
 
         EditText name = createInput("اسم المؤسسة");
@@ -173,7 +186,9 @@ public class SchoolManager {
                 .setTitle("إضافة مؤسسة جديدة")
                 .setView(form)
                 .setPositiveButton("حفظ", (dialog, which) -> {
-                    String schoolName = name.getText().toString().trim();
+
+                    String schoolName =
+                            name.getText().toString().trim();
 
                     if (schoolName.isEmpty()) {
                         toast("أدخل اسم المؤسسة");
@@ -202,7 +217,12 @@ public class SchoolManager {
                 .show();
     }
 
+    // =========================================
+    // تعديل مؤسسة
+    // =========================================
+
     private void showEditSchool(long id, String oldName) {
+
         SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
         String addressValue = "";
@@ -214,9 +234,13 @@ public class SchoolManager {
         );
 
         if (cursor.moveToFirst()) {
-            addressValue = cursor.isNull(0) ? "" : cursor.getString(0);
-            phoneValue = cursor.isNull(1) ? "" : cursor.getString(1);
+            addressValue = cursor.isNull(0)
+                    ? "" : cursor.getString(0);
+
+            phoneValue = cursor.isNull(1)
+                    ? "" : cursor.getString(1);
         }
+
         cursor.close();
 
         LinearLayout form = createForm();
@@ -237,7 +261,9 @@ public class SchoolManager {
                 .setTitle("تعديل بيانات المؤسسة")
                 .setView(form)
                 .setPositiveButton("حفظ التعديلات", (dialog, which) -> {
-                    String newName = name.getText().toString().trim();
+
+                    String newName =
+                            name.getText().toString().trim();
 
                     if (newName.isEmpty()) {
                         toast("اسم المؤسسة مطلوب");
@@ -271,9 +297,14 @@ public class SchoolManager {
                 .show();
     }
 
+    // =========================================
+    // حذف مؤسسة
+    // =========================================
+
     private void confirmDeleteSchool(long id, String name) {
+
         new AlertDialog.Builder(context)
-                .setTitle("تأكيد الحذف")
+                .setTitle("تأكيد حذف المؤسسة")
                 .setMessage(
                         "هل تريد حذف المؤسسة:\n" + name +
                         "\n\nلن يتم الحذف إذا كانت مرتبطة بأفواج أو تلاميذ."
@@ -285,6 +316,7 @@ public class SchoolManager {
     }
 
     private void deleteSchool(long id) {
+
         SQLiteDatabase db = databaseHelper.getWritableDatabase();
 
         Cursor groups = db.rawQuery(
@@ -324,67 +356,105 @@ public class SchoolManager {
         }
     }
 
-    private void ensureDefaultSchools() {
-        String[] defaults = {
-                "مدرسة الروسي",
-                "مدرسة سارة",
-                "مدرسة الأمير الصغير"
-        };
-
-        SQLiteDatabase db = databaseHelper.getWritableDatabase();
-
-        for (String name : defaults) {
-            Cursor cursor = db.rawQuery(
-                    "SELECT id FROM schools WHERE name=?",
-                    new String[]{name}
-            );
-
-            boolean exists = cursor.moveToFirst();
-            cursor.close();
-
-            if (!exists) {
-                ContentValues values = new ContentValues();
-                values.put("name", name);
-                db.insert("schools", null, values);
-            }
-        }
-    }
+    // =========================================
+    // شاشة المستويات
+    // =========================================
 
     public void showLevels(long schoolId, String schoolName) {
-        String[] levels = {
-                "ثانية متوسط",
-                "ثالثة متوسط",
-                "رابعة متوسط",
-                "الحصص الفردية"
-        };
 
-        new AlertDialog.Builder(context)
-                .setTitle(schoolName)
-                .setItems(levels, (dialog, which) -> {
-                    if (which == 3) {
-                        new IndividualManager(
-                                context,
-                                schoolId,
-                                schoolName
-                        ).showMenu();
-                    } else {
-                        showGroups(
-                                schoolId,
-                                schoolName,
-                                levels[which]
-                        );
-                    }
-                })
-                .setNegativeButton("عودة", (dialog, which) ->
-                        showSchools())
-                .show();
+        closeCurrentDialog();
+
+        LinearLayout content = createVerticalLayout();
+
+        TextView info = createText(
+                "المؤسسة: " + schoolName,
+                17, BLUE, true
+        );
+        info.setGravity(Gravity.CENTER);
+        info.setPadding(0, dp(8), 0, dp(18));
+        content.addView(info);
+
+        LinearLayout row1 = new LinearLayout(context);
+        row1.setOrientation(LinearLayout.HORIZONTAL);
+
+        row1.addView(createMenuCard(
+                "📘",
+                "ثانية متوسط",
+                "إدارة الأفواج الدراسية",
+                () -> showGroups(
+                        schoolId, schoolName, "ثانية متوسط"
+                )
+        ), new LinearLayout.LayoutParams(0, dp(175), 1));
+
+        addHorizontalGap(row1, 10);
+
+        row1.addView(createMenuCard(
+                "📗",
+                "ثالثة متوسط",
+                "إدارة الأفواج الدراسية",
+                () -> showGroups(
+                        schoolId, schoolName, "ثالثة متوسط"
+                )
+        ), new LinearLayout.LayoutParams(0, dp(175), 1));
+
+        content.addView(row1);
+
+        LinearLayout row2 = new LinearLayout(context);
+        row2.setOrientation(LinearLayout.HORIZONTAL);
+
+        row2.addView(createMenuCard(
+                "📕",
+                "رابعة متوسط",
+                "إدارة الأفواج الدراسية",
+                () -> showGroups(
+                        schoolId, schoolName, "رابعة متوسط"
+                )
+        ), new LinearLayout.LayoutParams(0, dp(175), 1));
+
+        addHorizontalGap(row2, 10);
+
+        row2.addView(createMenuCard(
+                "👨‍🎓",
+                "الحصص الفردية",
+                "إدارة التلاميذ والحصص",
+                () -> {
+                    closeCurrentDialog();
+
+                    new IndividualManager(
+                            context,
+                            schoolId,
+                            schoolName
+                    ).showMenu();
+                }
+        ), new LinearLayout.LayoutParams(0, dp(175), 1));
+
+        LinearLayout.LayoutParams row2Params =
+                new LinearLayout.LayoutParams(-1, -2);
+
+        row2Params.setMargins(0, dp(12), 0, dp(12));
+
+        content.addView(row2, row2Params);
+
+        showPage(
+                "المستويات الدراسية",
+                "🎓",
+                content,
+                () -> showSchools()
+        );
     }
+
+    // =========================================
+    // شاشة الأفواج
+    // =========================================
 
     private void showGroups(
             long schoolId,
             String schoolName,
             String level
     ) {
+
+        closeCurrentDialog();
+
         SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
         Cursor cursor = db.rawQuery(
@@ -396,52 +466,123 @@ public class SchoolManager {
                 }
         );
 
-        String[] names = new String[cursor.getCount()];
-        long[] ids = new long[cursor.getCount()];
+        LinearLayout content = createVerticalLayout();
 
-        int index = 0;
-        while (cursor.moveToNext()) {
-            ids[index] = cursor.getLong(0);
-            names[index] = cursor.getString(1);
-            index++;
+        TextView info = createText(
+                schoolName + "\n" + level,
+                17, BLUE, true
+        );
+        info.setGravity(Gravity.CENTER);
+        info.setPadding(0, dp(8), 0, dp(18));
+        content.addView(info);
+
+        if (cursor.getCount() == 0) {
+            TextView empty = createText(
+                    "لا توجد أفواج في هذا المستوى",
+                    16, TEXT, false
+            );
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(25), 0, dp(25));
+            content.addView(empty);
         }
+
+        while (cursor.moveToNext()) {
+
+            long groupId = cursor.getLong(0);
+            String groupName = cursor.getString(1);
+
+            content.addView(createGroupCard(
+                    groupId,
+                    groupName,
+                    schoolId,
+                    schoolName,
+                    level
+            ));
+        }
+
         cursor.close();
 
-        String[] options = new String[names.length + 1];
-        System.arraycopy(names, 0, options, 0, names.length);
-        options[names.length] = "+ إضافة فوج جديد";
+        TextView add = createMainButton("+ إضافة فوج جديد");
 
-        new AlertDialog.Builder(context)
-                .setTitle(level + " - " + schoolName)
-                .setItems(options, (dialog, which) -> {
-                    if (which == names.length) {
-                        showAddGroup(schoolId, schoolName, level);
-                    } else {
-                        showGroupDetails(
-                                ids[which],
-                                names[which],
-                                schoolId,
-                                schoolName,
-                                level
-                        );
-                    }
-                })
-                .setNegativeButton("عودة", (dialog, which) ->
-                        showLevels(schoolId, schoolName))
-                .show();
+        add.setOnClickListener(v ->
+                showAddGroup(schoolId, schoolName, level));
+
+        content.addView(add);
+
+        showPage(
+                "الأفواج الدراسية",
+                "📚",
+                content,
+                () -> showLevels(schoolId, schoolName)
+        );
     }
+
+    private LinearLayout createGroupCard(
+            long groupId,
+            String groupName,
+            long schoolId,
+            String schoolName,
+            String level
+    ) {
+
+        LinearLayout card = createCardContainer();
+
+        TextView icon = createText("👥", 32, BLUE, true);
+        icon.setGravity(Gravity.CENTER);
+        card.addView(icon);
+
+        TextView title = createText(
+                groupName, 20, BLUE, true
+        );
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(7), 0, dp(10));
+        card.addView(title);
+
+        TextView open = createSmallButton(
+                "إدارة الفوج  ›", BLUE
+        );
+
+        open.setOnClickListener(v ->
+                showGroupDetails(
+                        groupId,
+                        groupName,
+                        schoolId,
+                        schoolName,
+                        level
+                ));
+
+        card.addView(open);
+
+        card.setOnClickListener(v ->
+                showGroupDetails(
+                        groupId,
+                        groupName,
+                        schoolId,
+                        schoolName,
+                        level
+                ));
+
+        return card;
+    }
+
+    // =========================================
+    // إضافة فوج
+    // =========================================
 
     private void showAddGroup(
             long schoolId,
             String schoolName,
             String level
     ) {
+
         EditText input = createInput("اسم الفوج");
 
         new AlertDialog.Builder(context)
                 .setTitle("إضافة فوج جديد")
+                .setMessage(level + " - " + schoolName)
                 .setView(input)
                 .setPositiveButton("حفظ", (dialog, which) -> {
+
                     String groupName =
                             input.getText().toString().trim();
 
@@ -470,6 +611,10 @@ public class SchoolManager {
                 .show();
     }
 
+    // =========================================
+    // تفاصيل الفوج
+    // =========================================
+
     private void showGroupDetails(
             long groupId,
             String groupName,
@@ -477,67 +622,406 @@ public class SchoolManager {
             String schoolName,
             String level
     ) {
-        new AlertDialog.Builder(context)
-                .setTitle("الفوج: " + groupName)
-                .setMessage(
-                        "المؤسسة: " + schoolName +
-                        "\nالمستوى: " + level
-                )
-                .setPositiveButton("إدارة الفوج", (dialog, which) -> {
-                    GroupManager manager = new GroupManager(
-                            context,
-                            schoolId,
-                            schoolName,
-                            level
-                    );
 
-                    manager.showGroupMenu(groupId, groupName);
-                })
-                .setNegativeButton("عودة", (dialog, which) ->
-                        showGroups(schoolId, schoolName, level))
-                .show();
+        closeCurrentDialog();
+
+        LinearLayout content = createVerticalLayout();
+
+        LinearLayout info = createCardContainer();
+        info.setGravity(Gravity.CENTER);
+
+        TextView icon = createText("👥", 42, BLUE, true);
+        icon.setGravity(Gravity.CENTER);
+        info.addView(icon);
+
+        TextView name = createText(
+                "الفوج: " + groupName,
+                22, BLUE, true
+        );
+        name.setGravity(Gravity.CENTER);
+        name.setPadding(0, dp(10), 0, dp(12));
+        info.addView(name);
+
+        TextView school = createText(
+                "المؤسسة: " + schoolName,
+                16, TEXT, false
+        );
+        school.setGravity(Gravity.CENTER);
+        info.addView(school);
+
+        TextView levelText = createText(
+                "المستوى: " + level,
+                16, TEXT, false
+        );
+        levelText.setGravity(Gravity.CENTER);
+        levelText.setPadding(0, dp(7), 0, 0);
+        info.addView(levelText);
+
+        content.addView(info);
+
+        TextView manage = createMainButton("إدارة الفوج");
+
+        manage.setOnClickListener(v -> {
+            closeCurrentDialog();
+
+            GroupManager manager = new GroupManager(
+                    context,
+                    schoolId,
+                    schoolName,
+                    level
+            );
+
+            manager.showGroupMenu(groupId, groupName);
+        });
+
+        content.addView(manage);
+
+        showPage(
+                "تفاصيل الفوج",
+                "👥",
+                content,
+                () -> showGroups(schoolId, schoolName, level)
+        );
+    }
+
+    // =========================================
+    // إنشاء شاشة كاملة
+    // =========================================
+
+    private void showPage(
+            String title,
+            String icon,
+            LinearLayout content,
+            Runnable backAction
+    ) {
+
+        Dialog dialog = new Dialog(context);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BACKGROUND);
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(true);
+
+        LinearLayout page = new LinearLayout(context);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(12), dp(16), dp(20));
+        page.setBackgroundColor(BACKGROUND);
+
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(8), dp(10), dp(8), dp(10));
+
+        GradientDrawable headerBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{DARK_BLUE, BLUE}
+        );
+        headerBg.setCornerRadius(dp(18));
+        header.setBackground(headerBg);
+
+        TextView back = new TextView(context);
+        back.setText("‹");
+        back.setTextColor(Color.WHITE);
+        back.setTextSize(38);
+        back.setTypeface(Typeface.DEFAULT_BOLD);
+        back.setGravity(Gravity.CENTER);
+
+        header.addView(back, new LinearLayout.LayoutParams(
+                dp(48), dp(52)
+        ));
+
+        TextView heading = createText(
+                title, 22, Color.WHITE, true
+        );
+        heading.setGravity(Gravity.CENTER);
+
+        header.addView(heading, new LinearLayout.LayoutParams(
+                0, dp(52), 1
+        ));
+
+        TextView headerIcon = createText(
+                icon, 29, Color.WHITE, true
+        );
+        headerIcon.setGravity(Gravity.CENTER);
+
+        header.addView(headerIcon, new LinearLayout.LayoutParams(
+                dp(48), dp(52)
+        ));
+
+        back.setOnClickListener(v -> {
+            dialog.dismiss();
+
+            if (currentDialog == dialog) {
+                currentDialog = null;
+            }
+
+            if (backAction != null) {
+                backAction.run();
+            }
+        });
+
+        page.addView(header);
+
+        LinearLayout.LayoutParams contentParams =
+                new LinearLayout.LayoutParams(-1, -2);
+
+        contentParams.setMargins(0, dp(15), 0, dp(12));
+
+        page.addView(content, contentParams);
+
+        scroll.addView(page);
+        root.addView(scroll);
+
+        dialog.setContentView(root);
+
+        dialog.setOnDismissListener(d -> {
+            if (currentDialog == dialog) {
+                currentDialog = null;
+            }
+        });
+
+        currentDialog = dialog;
+
+        dialog.show();
+
+        Window window = dialog.getWindow();
+
+        if (window != null) {
+            window.setBackgroundDrawableResource(
+                    android.R.color.transparent
+            );
+
+            window.setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT
+            );
+        }
+    }
+
+    // =========================================
+    // تصميم البطاقات
+    // =========================================
+
+    private LinearLayout createMenuCard(
+            String icon,
+            String title,
+            String description,
+            Runnable action
+    ) {
+
+        LinearLayout card = createCardContainer();
+
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(8), dp(12), dp(8), dp(12));
+
+        TextView iconView = createText(
+                icon, 38, BLUE, true
+        );
+        iconView.setGravity(Gravity.CENTER);
+        card.addView(iconView);
+
+        TextView titleView = createText(
+                title, 17, DARK_BLUE, true
+        );
+        titleView.setGravity(Gravity.CENTER);
+        titleView.setPadding(0, dp(8), 0, dp(5));
+        card.addView(titleView);
+
+        TextView descriptionView = createText(
+                description, 12, TEXT, false
+        );
+        descriptionView.setGravity(Gravity.CENTER);
+        descriptionView.setMaxLines(2);
+        card.addView(descriptionView);
+
+        TextView enter = createSmallButton(
+                "دخول  ›", BLUE
+        );
+
+        LinearLayout.LayoutParams enterParams =
+                new LinearLayout.LayoutParams(-1, dp(40));
+
+        enterParams.setMargins(0, dp(10), 0, 0);
+
+        card.addView(enter, enterParams);
+
+        card.setOnClickListener(v -> action.run());
+        enter.setOnClickListener(v -> action.run());
+
+        return card;
+    }
+
+    private LinearLayout createCardContainer() {
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(15), dp(15), dp(15), dp(15));
+
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{
+                        Color.WHITE,
+                        Color.rgb(239, 243, 255)
+                }
+        );
+
+        bg.setCornerRadius(dp(24));
+        bg.setStroke(dp(1), Color.rgb(190, 211, 250));
+
+        card.setBackground(bg);
+        card.setElevation(dp(5));
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, -2);
+
+        params.setMargins(0, dp(7), 0, dp(9));
+
+        card.setLayoutParams(params);
+
+        return card;
+    }
+
+    private TextView createMainButton(String text) {
+
+        TextView button = new TextView(context);
+
+        button.setText(text);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(18);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(12), dp(13), dp(12), dp(13));
+
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{BLUE, DARK_BLUE}
+        );
+
+        bg.setCornerRadius(dp(30));
+        button.setBackground(bg);
+        button.setElevation(dp(4));
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, dp(55));
+
+        params.setMargins(0, dp(14), 0, dp(10));
+
+        button.setLayoutParams(params);
+
+        return button;
+    }
+
+    private TextView createSmallButton(String text, int color) {
+
+        TextView button = new TextView(context);
+
+        button.setText(text);
+        button.setTextColor(Color.WHITE);
+        button.setTextSize(14);
+        button.setTypeface(Typeface.DEFAULT_BOLD);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(5), dp(7), dp(5), dp(7));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(25));
+
+        button.setBackground(bg);
+
+        return button;
+    }
+
+    // =========================================
+    // أدوات مساعدة
+    // =========================================
+
+    private LinearLayout createVerticalLayout() {
+
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(2), dp(2), dp(2), dp(8));
+
+        return layout;
+    }
+
+    private TextView createText(
+            String value,
+            int size,
+            int color,
+            boolean bold
+    ) {
+
+        TextView text = new TextView(context);
+
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(color);
+
+        if (bold) {
+            text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        }
+
+        return text;
+    }
+
+    private void addHorizontalGap(
+            LinearLayout layout,
+            int width
+    ) {
+
+        View gap = new View(context);
+
+        layout.addView(gap, new LinearLayout.LayoutParams(
+                dp(width), 1
+        ));
     }
 
     private LinearLayout createForm() {
+
         LinearLayout form = new LinearLayout(context);
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(18), dp(8), dp(18), dp(8));
+
         return form;
     }
 
     private EditText createInput(String hint) {
+
         EditText input = new EditText(context);
+
         input.setHint(hint);
         input.setSingleLine(true);
         input.setTextSize(15);
-        input.setTextColor(dark);
+        input.setTextColor(TEXT);
         input.setPadding(dp(12), dp(10), dp(12), dp(10));
+
         return input;
     }
 
-    private Button makeButton(String text, int color) {
-        Button button = new Button(context);
-        button.setText(text);
-        button.setTextSize(11);
-        button.setTextColor(Color.WHITE);
-        button.setAllCaps(false);
-        button.setBackground(round(color, 12));
-        return button;
-    }
+    private void closeCurrentDialog() {
 
-    private GradientDrawable round(int color, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radius));
-        return drawable;
+        if (currentDialog != null &&
+                currentDialog.isShowing()) {
+
+            Dialog old = currentDialog;
+            currentDialog = null;
+            old.dismiss();
+        }
     }
 
     private int dp(int value) {
-        return (int) (value * context.getResources()
-                .getDisplayMetrics().density + 0.5f);
+
+        return (int) (
+                value * context.getResources()
+                        .getDisplayMetrics().density + 0.5f
+        );
     }
 
     private void toast(String message) {
+
         Toast.makeText(
                 context,
                 message,
