@@ -1,17 +1,18 @@
+
 package com.ustadhpro.app;
 
-import android.app.Activity;
-import android.content.ContentValues;
 import android.content.Context;
+import android.content.Intent;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
-import android.net.Uri;
-import android.content.Intent;
+import android.graphics.Paint;
+import android.graphics.pdf.PdfDocument;
+import android.os.Environment;
 import android.widget.Toast;
 
-import java.io.OutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.OutputStreamWriter;
-import java.io.BufferedWriter;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -19,301 +20,312 @@ import java.util.Locale;
 
 public class ExportHelper {
 
-    private final Activity activity;
-    private final DatabaseHelper helper;
+    private final Context context;
+    private final DatabaseHelper databaseHelper;
 
-    private static final int CREATE_FILE_REQUEST = 701;
-
-    private String exportContent = "";
-    private String exportName = "UstadhPro_Export.csv";
-
-    public ExportHelper(Activity activity) {
-        this.activity = activity;
-        this.helper = new DatabaseHelper(activity);
+    public ExportHelper(Context context) {
+        this.context = context;
+        this.databaseHelper = new DatabaseHelper(context);
     }
 
-    public void exportSchools() {
-        exportTable(
-                "schools",
-                new String[]{"id", "name", "address", "phone", "created_at"},
-                "المؤسسات",
-                "UstadhPro_Schools.csv"
+    private File getExportDirectory() throws Exception {
+        File base = context.getExternalFilesDir(
+                Environment.DIRECTORY_DOCUMENTS
         );
+
+        if (base == null) {
+            throw new Exception("مساحة التخزين غير متاحة");
+        }
+
+        File directory = new File(base, "UstadhPro");
+
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw new Exception("تعذر إنشاء مجلد التصدير");
+        }
+
+        return directory;
     }
 
-    public void exportGroups() {
-        exportTable(
-                "groups_table",
-                new String[]{"id", "school_id", "level", "group_name", "created_at"},
-                "الأفواج",
-                "UstadhPro_Groups.csv"
-        );
+    private String getDateSuffix() {
+        return new SimpleDateFormat(
+                "yyyy-MM-dd_HH-mm",
+                Locale.US
+        ).format(new Date());
     }
 
-    public void exportStudents() {
-        exportTable(
-                "students",
-                new String[]{"id", "school_id", "name", "phone", "notes", "created_at"},
-                "التلاميذ",
-                "UstadhPro_Students.csv"
-        );
+    private String escapeCSV(String value) {
+        if (value == null) {
+            return "";
+        }
+
+        return "\"" + value.replace("\"", "\"\"") + "\"";
     }
 
-    public void exportGroupSessions() {
-        exportTable(
-                "group_sessions",
-                new String[]{
-                        "id", "group_id", "session_number",
-                        "session_date", "start_time", "end_time",
-                        "present_count", "absent_count",
-                        "price_per_student", "notes"
-                },
-                "الحصص الجماعية",
-                "UstadhPro_Group_Sessions.csv"
+    public File exportCSV(
+            String title,
+            String[] headers,
+            String[][] rows
+    ) throws Exception {
+
+        File file = new File(
+                getExportDirectory(),
+                title + "_" + getDateSuffix() + ".csv"
         );
+
+        try (OutputStreamWriter writer =
+                     new OutputStreamWriter(
+                             new FileOutputStream(file),
+                             StandardCharsets.UTF_8
+                     )) {
+
+            writer.write('\uFEFF');
+
+            if (headers != null) {
+                for (int i = 0; i < headers.length; i++) {
+                    if (i > 0) writer.write(",");
+                    writer.write(escapeCSV(headers[i]));
+                }
+                writer.write("\n");
+            }
+
+            if (rows != null) {
+                for (String[] row : rows) {
+                    for (int i = 0; i < row.length; i++) {
+                        if (i > 0) writer.write(",");
+                        writer.write(escapeCSV(row[i]));
+                    }
+                    writer.write("\n");
+                }
+            }
+        }
+
+        return file;
     }
 
-    public void exportGroupPayments() {
-        exportTable(
-                "group_payments",
-                new String[]{
-                        "id", "group_id", "amount",
-                        "payment_date", "notes"
-                },
-                "مدفوعات الأفواج",
-                "UstadhPro_Group_Payments.csv"
-        );
+    public File exportPDF(
+            String title,
+            String[] headers,
+            String[][] rows
+    ) throws Exception {
+
+        PdfDocument document = new PdfDocument();
+
+        try {
+            Paint paint = new Paint();
+            paint.setTextSize(11);
+            paint.setAntiAlias(true);
+
+            int pageNumber = 1;
+            int y = 55;
+
+            PdfDocument.PageInfo pageInfo =
+                    new PdfDocument.PageInfo.Builder(
+                            595, 842, pageNumber
+                    ).create();
+
+            PdfDocument.Page page =
+                    document.startPage(pageInfo);
+
+            android.graphics.Canvas canvas = page.getCanvas();
+
+            paint.setTextSize(18);
+            paint.setFakeBoldText(true);
+            canvas.drawText(title, 40, 35, paint);
+
+            paint.setTextSize(10);
+            paint.setFakeBoldText(false);
+
+            if (headers != null) {
+                canvas.drawText(
+                        String.join(" | ", headers),
+                        40, y, paint
+                );
+                y += 25;
+            }
+
+            if (rows != null) {
+                for (String[] row : rows) {
+
+                    if (y > 800) {
+                        document.finishPage(page);
+
+                        pageNumber++;
+
+                        pageInfo =
+                                new PdfDocument.PageInfo.Builder(
+                                        595, 842, pageNumber
+                                ).create();
+
+                        page = document.startPage(pageInfo);
+                        canvas = page.getCanvas();
+                        y = 45;
+                    }
+
+                    String line = String.join(" | ", row);
+
+                    if (line.length() > 90) {
+                        line = line.substring(0, 90);
+                    }
+
+                    canvas.drawText(line, 40, y, paint);
+                    y += 20;
+                }
+            }
+
+            document.finishPage(page);
+
+            File file = new File(
+                    getExportDirectory(),
+                    title + "_" + getDateSuffix() + ".pdf"
+            );
+
+            try (FileOutputStream output =
+                         new FileOutputStream(file)) {
+                document.writeTo(output);
+            }
+
+            return file;
+
+        } finally {
+            document.close();
+        }
     }
 
-    public void exportIndividualSessions() {
-        exportTable(
-                "individual_sessions",
-                new String[]{
-                        "id", "student_id", "session_date",
-                        "start_time", "end_time", "amount", "notes"
-                },
-                "الحصص الفردية",
-                "UstadhPro_Individual_Sessions.csv"
+    private File exportTable(
+            String title,
+            String table
+    ) throws Exception {
+
+        SQLiteDatabase db =
+                databaseHelper.getReadableDatabase();
+
+        Cursor cursor = db.rawQuery(
+                "SELECT * FROM " + table,
+                null
         );
+
+        try {
+            int columnCount = cursor.getColumnCount();
+
+            String[] headers = new String[columnCount];
+
+            for (int i = 0; i < columnCount; i++) {
+                headers[i] = cursor.getColumnName(i);
+            }
+
+            java.util.ArrayList<String[]> data =
+                    new java.util.ArrayList<>();
+
+            while (cursor.moveToNext()) {
+                String[] row = new String[columnCount];
+
+                for (int i = 0; i < columnCount; i++) {
+                    row[i] = cursor.isNull(i)
+                            ? ""
+                            : cursor.getString(i);
+                }
+
+                data.add(row);
+            }
+
+            return exportCSV(
+                    title,
+                    headers,
+                    data.toArray(new String[0][])
+            );
+
+        } finally {
+            cursor.close();
+        }
     }
 
-    public void exportIndividualPayments() {
-        exportTable(
-                "individual_payments",
-                new String[]{
-                        "id", "student_id", "amount",
-                        "payment_date", "notes"
-                },
-                "مدفوعات التلاميذ",
-                "UstadhPro_Individual_Payments.csv"
-        );
+    private void exportSafely(
+            String title,
+            String table
+    ) {
+        try {
+            File file = exportTable(title, table);
+
+            Toast.makeText(
+                    context,
+                    "تم التصدير بنجاح:\n" + file.getName(),
+                    Toast.LENGTH_LONG
+            ).show();
+
+        } catch (Exception e) {
+            showError(e);
+        }
     }
 
     public void exportAll() {
-
-        StringBuilder csv = new StringBuilder();
-
-        appendTable(csv, "المؤسسات", "schools",
-                new String[]{"id", "name", "address", "phone", "created_at"});
-
-        appendTable(csv, "الأفواج", "groups_table",
-                new String[]{"id", "school_id", "level", "group_name", "created_at"});
-
-        appendTable(csv, "التلاميذ", "students",
-                new String[]{"id", "school_id", "name", "phone", "notes", "created_at"});
-
-        appendTable(csv, "الحصص الجماعية", "group_sessions",
-                new String[]{
-                        "id", "group_id", "session_number",
-                        "session_date", "start_time", "end_time",
-                        "present_count", "absent_count",
-                        "price_per_student", "notes"
-                });
-
-        appendTable(csv, "مدفوعات الأفواج", "group_payments",
-                new String[]{"id", "group_id", "amount", "payment_date", "notes"});
-
-        appendTable(csv, "الحصص الفردية", "individual_sessions",
-                new String[]{
-                        "id", "student_id", "session_date",
-                        "start_time", "end_time", "amount", "notes"
-                });
-
-        appendTable(csv, "مدفوعات التلاميذ", "individual_payments",
-                new String[]{"id", "student_id", "amount", "payment_date", "notes"});
-
-        exportContent = csv.toString();
-        exportName = "UstadhPro_Full_Export.csv";
-
-        createFile();
-    }
-
-    private void exportTable(
-            String table,
-            String[] columns,
-            String title,
-            String fileName) {
-
-        StringBuilder csv = new StringBuilder();
-
-        appendTable(csv, title, table, columns);
-
-        exportContent = csv.toString();
-        exportName = fileName;
-
-        createFile();
-    }
-
-    private void appendTable(
-            StringBuilder csv,
-            String title,
-            String table,
-            String[] columns) {
-
-        csv.append(escape(title)).append("\n");
-
-        for (int i = 0; i < columns.length; i++) {
-            csv.append(escape(columns[i]));
-
-            if (i < columns.length - 1) {
-                csv.append(",");
-            }
-        }
-
-        csv.append("\n");
-
-        SQLiteDatabase db = helper.getReadableDatabase();
-        Cursor cursor = null;
-
         try {
-            StringBuilder query = new StringBuilder("SELECT ");
+            String[] tables = {
+                    "schools",
+                    "groups_table",
+                    "students",
+                    "group_students",
+                    "group_sessions",
+                    "group_payments",
+                    "individual_sessions",
+                    "individual_payments"
+            };
 
-            for (int i = 0; i < columns.length; i++) {
-                query.append("\"").append(columns[i]).append("\"");
-
-                if (i < columns.length - 1) {
-                    query.append(",");
-                }
+            for (String table : tables) {
+                exportTable(table, table);
             }
-
-            query.append(" FROM \"").append(table).append("\"");
-
-            cursor = db.rawQuery(query.toString(), null);
-
-            while (cursor.moveToNext()) {
-
-                for (int i = 0; i < columns.length; i++) {
-
-                    String value = cursor.isNull(i)
-                            ? ""
-                            : cursor.getString(i);
-
-                    csv.append(escape(value));
-
-                    if (i < columns.length - 1) {
-                        csv.append(",");
-                    }
-                }
-
-                csv.append("\n");
-            }
-
-        } catch (Exception e) {
-
-            csv.append("Export error: ")
-                    .append(escape(e.getMessage()))
-                    .append("\n");
-
-        } finally {
-
-            if (cursor != null) {
-                cursor.close();
-            }
-        }
-
-        csv.append("\n\n");
-    }
-
-    private String escape(String value) {
-
-        if (value == null) {
-            return "\"\"";
-        }
-
-        String safe = value
-                .replace("\"", "\"\"")
-                .replace("\r", " ")
-                .replace("\n", " ");
-
-        return "\"" + safe + "\"";
-    }
-
-    private void createFile() {
-
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("text/csv");
-        intent.putExtra(Intent.EXTRA_TITLE, exportName);
-
-        activity.startActivityForResult(intent, CREATE_FILE_REQUEST);
-    }
-
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-
-        if (requestCode != CREATE_FILE_REQUEST) {
-            return;
-        }
-
-        if (resultCode != Activity.RESULT_OK || data == null) {
-            return;
-        }
-
-        Uri uri = data.getData();
-
-        if (uri == null) {
-            return;
-        }
-
-        writeFile(uri);
-    }
-
-    private void writeFile(Uri uri) {
-
-        try {
-
-            OutputStream output = activity
-                    .getContentResolver()
-                    .openOutputStream(uri);
-
-            if (output == null) {
-                throw new Exception("تعذر فتح الملف");
-            }
-
-            BufferedWriter writer = new BufferedWriter(
-                    new OutputStreamWriter(
-                            output,
-                            StandardCharsets.UTF_8
-                    )
-            );
-
-            writer.write('\uFEFF');
-            writer.write(exportContent);
-            writer.flush();
-            writer.close();
 
             Toast.makeText(
-                    activity,
-                    "تم تصدير البيانات بنجاح",
+                    context,
+                    "تم تصدير جميع البيانات بنجاح",
                     Toast.LENGTH_LONG
             ).show();
 
         } catch (Exception e) {
-
-            Toast.makeText(
-                    activity,
-                    "فشل التصدير: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
+            showError(e);
         }
+    }
+
+    public void exportSchools() {
+        exportSafely("المؤسسات", "schools");
+    }
+
+    public void exportGroups() {
+        exportSafely("الأفواج", "groups_table");
+    }
+
+    public void exportStudents() {
+        exportSafely("التلاميذ", "students");
+    }
+
+    public void exportGroupSessions() {
+        exportSafely("حصص الأفواج", "group_sessions");
+    }
+
+    public void exportGroupPayments() {
+        exportSafely("مدفوعات الأفواج", "group_payments");
+    }
+
+    public void exportIndividualSessions() {
+        exportSafely("الحصص الفردية", "individual_sessions");
+    }
+
+    public void exportIndividualPayments() {
+        exportSafely("مدفوعات التلاميذ", "individual_payments");
+    }
+
+    public void onActivityResult(
+            int requestCode,
+            int resultCode,
+            Intent data
+    ) {
+        // محجوز للتوافق مع MainActivity.
+    }
+
+    private void showError(Exception e) {
+        Toast.makeText(
+                context,
+                "فشل التصدير: " + e.getMessage(),
+                Toast.LENGTH_LONG
+        ).show();
     }
 }
