@@ -109,14 +109,12 @@ public class SchoolManager {
         );
         card.setElevation(3);
 
-        TextView heading = createText(
+        card.addView(createText(
                 icon + "  " + title,
                 17,
                 navy,
                 true
-        );
-
-        card.addView(heading);
+        ));
 
         TextView description = createText(
                 subtitle,
@@ -135,7 +133,6 @@ public class SchoolManager {
                 new LinearLayout.LayoutParams(-1, -2);
 
         cardParams.bottomMargin = 12;
-
         layout.addView(card, cardParams);
 
         card.setOnClickListener(v -> action.run());
@@ -216,13 +213,13 @@ public class SchoolManager {
 
     private void showAddSchool() {
 
-        EditText nameInput = new EditText(context);
-        nameInput.setHint("اسم المؤسسة");
-        nameInput.setSingleLine(true);
+        EditText input = new EditText(context);
+        input.setHint("اسم المؤسسة");
+        input.setSingleLine(true);
 
         LinearLayout container = new LinearLayout(context);
         container.setPadding(20, 10, 20, 10);
-        container.addView(nameInput);
+        container.addView(input);
 
         new AlertDialog.Builder(context)
                 .setTitle("إضافة مؤسسة جديدة")
@@ -230,7 +227,7 @@ public class SchoolManager {
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("حفظ", (dialog, which) -> {
 
-                    String name = nameInput.getText()
+                    String name = input.getText()
                             .toString()
                             .trim();
 
@@ -364,12 +361,13 @@ public class SchoolManager {
                         groupName,
                         schoolName + " • " + level,
                         "👥",
-                        () -> new GroupManager(
-                                context,
+                        () -> showGroupDetails(
+                                groupId,
+                                groupName,
                                 schoolId,
                                 schoolName,
                                 level
-                        ).showGroupMenu(groupId, groupName)
+                        )
                 );
             }
 
@@ -384,6 +382,48 @@ public class SchoolManager {
                 .setTitle(level + " - " + schoolName)
                 .setView(scroll)
                 .setPositiveButton("إغلاق", null)
+                .show();
+    }
+
+    private void showGroupDetails(
+            long groupId,
+            String groupName,
+            long schoolId,
+            String schoolName,
+            String level
+    ) {
+
+        String[] options = {
+                "إدارة الفوج",
+                "العودة إلى الأفواج"
+        };
+
+        new AlertDialog.Builder(context)
+                .setTitle(groupName)
+                .setItems(options, (dialog, which) -> {
+
+                    if (which == 0) {
+
+                        new GroupManager(
+                                context,
+                                schoolId,
+                                schoolName,
+                                level
+                        );
+
+                        toast(
+                                "تم تحديد الفوج: " + groupName
+                        );
+
+                    } else {
+
+                        showGroups(
+                                schoolId,
+                                schoolName,
+                                level
+                        );
+                    }
+                })
                 .show();
     }
 
@@ -421,7 +461,6 @@ public class SchoolManager {
                             databaseHelper.getWritableDatabase();
 
                     ContentValues values = new ContentValues();
-
                     values.put("school_id", schoolId);
                     values.put("level", level);
                     values.put("group_name", groupName);
