@@ -294,9 +294,14 @@ public class GroupManager {
                 new String[]{String.valueOf(groupId)});
 
         int number = 1;
-        if (cursor.moveToFirst()) number = cursor.getInt(0);
+        if (cursor.moveToFirst()) {
+            number = cursor.getInt(0);
+        }
+
         cursor.close();
         db.close();
+
+        final int sessionNumber = number;
 
         EditText date = field("التاريخ YYYY-MM-DD");
         EditText start = field("وقت البداية");
@@ -314,10 +319,10 @@ public class GroupManager {
         box.setPadding(20, 8, 20, 5);
 
         TextView numberTitle = text(
-                "الحصة رقم " + number, 18, navy);
+                "الحصة رقم " + sessionNumber, 18, navy);
         numberTitle.setTypeface(null, Typeface.BOLD);
-        box.addView(numberTitle);
 
+        box.addView(numberTitle);
         box.addView(date);
         box.addView(start);
         box.addView(end);
@@ -332,12 +337,15 @@ public class GroupManager {
                 .setPositiveButton("حفظ الحصة", (d, w) -> {
                     try {
                         String day = date.getText().toString().trim();
+
                         int p = Integer.parseInt(
-                                present.getText().toString());
+                                present.getText().toString().trim());
+
                         int a = Integer.parseInt(
-                                absent.getText().toString());
+                                absent.getText().toString().trim());
+
                         double cost = Double.parseDouble(
-                                price.getText().toString());
+                                price.getText().toString().trim());
 
                         if (!day.matches("\\d{4}-\\d{2}-\\d{2}")
                                 || p < 0 || a < 0 || cost < 0) {
@@ -347,7 +355,7 @@ public class GroupManager {
 
                         ContentValues cv = new ContentValues();
                         cv.put("group_id", groupId);
-                        cv.put("session_number", number);
+                        cv.put("session_number", sessionNumber);
                         cv.put("session_date", day);
                         cv.put("start_time",
                                 start.getText().toString().trim());
@@ -361,8 +369,10 @@ public class GroupManager {
 
                         SQLiteDatabase writable =
                                 helper.getWritableDatabase();
+
                         long result = writable.insert(
                                 "group_sessions", null, cv);
+
                         writable.close();
 
                         if (result == -1) {
@@ -442,7 +452,9 @@ public class GroupManager {
                 new String[]{String.valueOf(groupId)});
 
         double income = 0;
-        if (c.moveToFirst()) income = c.getDouble(0);
+        if (c.moveToFirst()) {
+            income = c.getDouble(0);
+        }
         c.close();
 
         Cursor payments = db.rawQuery(
@@ -451,7 +463,9 @@ public class GroupManager {
                 new String[]{String.valueOf(groupId)});
 
         double paid = 0;
-        if (payments.moveToFirst()) paid = payments.getDouble(0);
+        if (payments.moveToFirst()) {
+            paid = payments.getDouble(0);
+        }
 
         payments.close();
         db.close();
