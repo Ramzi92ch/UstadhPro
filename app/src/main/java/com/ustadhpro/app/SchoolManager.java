@@ -93,58 +93,6 @@ public class SchoolManager {
         return view;
     }
 
-    private TextView createButton(
-            String title,
-            String subtitle,
-            String icon,
-            int color,
-            Runnable action
-    ) {
-
-        LinearLayout card = new LinearLayout(context);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(20, 16, 20, 16);
-        card.setBackground(
-                roundedBackground(Color.WHITE, 22)
-        );
-        card.setElevation(3);
-
-        TextView heading = createText(
-                icon + "  " + title,
-                17,
-                color,
-                true
-        );
-
-        card.addView(heading);
-
-        TextView description = createText(
-                subtitle,
-                12,
-                Color.GRAY,
-                false
-        );
-
-        LinearLayout.LayoutParams descriptionParams =
-                new LinearLayout.LayoutParams(
-                        -1,
-                        -2
-                );
-
-        descriptionParams.topMargin = 7;
-        card.addView(description, descriptionParams);
-
-        card.setOnClickListener(v -> action.run());
-
-        return wrapCard(card);
-    }
-
-    private TextView wrapCard(LinearLayout card) {
-        TextView holder = new TextView(context);
-        holder.setVisibility(TextView.GONE);
-        return holder;
-    }
-
     private void addCard(
             LinearLayout layout,
             String title,
@@ -177,20 +125,14 @@ public class SchoolManager {
                 false
         );
 
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        -1,
-                        -2
-                );
+        LinearLayout.LayoutParams descriptionParams =
+                new LinearLayout.LayoutParams(-1, -2);
 
-        params.topMargin = 6;
-        card.addView(description, params);
+        descriptionParams.topMargin = 6;
+        card.addView(description, descriptionParams);
 
         LinearLayout.LayoutParams cardParams =
-                new LinearLayout.LayoutParams(
-                        -1,
-                        -2
-                );
+                new LinearLayout.LayoutParams(-1, -2);
 
         cardParams.bottomMargin = 12;
 
@@ -206,14 +148,12 @@ public class SchoolManager {
         layout.setPadding(18, 18, 18, 18);
         layout.setBackgroundColor(background);
 
-        TextView header = createText(
+        layout.addView(createText(
                 "UstadhPro",
                 25,
                 navy,
                 true
-        );
-
-        layout.addView(header);
+        ));
 
         TextView subtitle = createText(
                 "إدارة المؤسسات التعليمية",
@@ -339,7 +279,7 @@ public class SchoolManager {
                 .show();
     }
 
-    private void showLevels(
+    public void showLevels(
             long schoolId,
             String schoolName
     ) {
@@ -364,7 +304,13 @@ public class SchoolManager {
                 .setNeutralButton(
                         "الحصص الفردية",
                         (dialog, which) -> {
-                            new IndividualManager(context).showMenu();
+
+                            new IndividualManager(
+                                    context,
+                                    schoolId,
+                                    schoolName
+                            ).showMenu();
+
                         }
                 )
                 .setNegativeButton("رجوع", null)
@@ -418,8 +364,12 @@ public class SchoolManager {
                         groupName,
                         schoolName + " • " + level,
                         "👥",
-                        () -> new GroupManager(context)
-                                .showGroupMenu(groupId, groupName)
+                        () -> new GroupManager(
+                                context,
+                                schoolId,
+                                schoolName,
+                                level
+                        ).showGroupMenu(groupId, groupName)
                 );
             }
 
@@ -483,6 +433,7 @@ public class SchoolManager {
                     );
 
                     if (result != -1) {
+
                         toast("تم إنشاء الفوج بنجاح");
 
                         showGroups(
