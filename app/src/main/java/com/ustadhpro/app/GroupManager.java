@@ -10,201 +10,199 @@ import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 public class GroupManager {
 
-    private final Activity activity;
+    private final Context context;
     private final DatabaseHelper helper;
     private final long schoolId;
     private final String schoolName;
     private final String level;
 
-    private final int navy = Color.rgb(20, 39, 68);
-    private final int blue = Color.rgb(49, 91, 145);
-    private final int gold = Color.rgb(211, 177, 105);
-    private final int background = Color.rgb(244, 246, 250);
-    private final int dark = Color.rgb(38, 48, 65);
-
-    private long groupId = -1;
-    private String groupName = "";
+    private final int navy = Color.rgb(20, 35, 65);
+    private final int blue = Color.rgb(45, 95, 175);
+    private final int gold = Color.rgb(205, 165, 75);
+    private final int background = Color.rgb(245, 247, 251);
+    private final int dark = Color.rgb(40, 48, 62);
 
     public GroupManager(Context context, long schoolId,
                         String schoolName, String level) {
-        this.activity = (Activity) context;
-        this.helper = new DatabaseHelper(context);
+        this.context = context;
         this.schoolId = schoolId;
         this.schoolName = schoolName;
         this.level = level;
+        helper = new DatabaseHelper(context);
     }
 
-    private GradientDrawable shape(int color, int radius) {
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(radius);
-        return d;
+    private void page(String title, LinearLayout content) {
+        if (!(context instanceof Activity)) return;
+
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(background);
+
+        TextView header = text(title, 21, Color.WHITE, true);
+        header.setGravity(Gravity.CENTER);
+        header.setBackgroundColor(navy);
+        header.setPadding(16, 22, 16, 22);
+        root.addView(header);
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(content);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                -1, 0, 1));
+
+        ((Activity) context).setContentView(root);
     }
 
-    private LinearLayout vertical() {
-        LinearLayout l = new LinearLayout(activity);
+    private LinearLayout layout() {
+        LinearLayout l = new LinearLayout(context);
         l.setOrientation(LinearLayout.VERTICAL);
+        l.setPadding(dp(16), dp(16), dp(16), dp(24));
         return l;
     }
 
-    private TextView text(String value, int size, int color) {
-        TextView t = new TextView(activity);
+    private TextView text(String value, int size,
+                          int color, boolean bold) {
+        TextView t = new TextView(context);
         t.setText(value);
         t.setTextSize(size);
         t.setTextColor(color);
-        t.setGravity(Gravity.CENTER_VERTICAL);
+        if (bold) t.setTypeface(null, Typeface.BOLD);
+        t.setPadding(dp(4), dp(5), dp(4), dp(5));
         return t;
     }
 
-    private Button button(String value, int color) {
-        Button b = new Button(activity);
-        b.setText(value);
-        b.setTextColor(Color.WHITE);
-        b.setTextSize(14);
-        b.setAllCaps(false);
-        b.setBackground(shape(color, 18));
+    private TextView button(String value, Runnable action) {
+        TextView b = text(value, 16, Color.WHITE, true);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(14), dp(14), dp(14), dp(14));
+
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(blue);
+        shape.setCornerRadius(dp(12));
+        b.setBackground(shape);
+
+        LinearLayout.LayoutParams p =
+                new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(0, dp(6), 0, dp(6));
+        b.setLayoutParams(p);
+        b.setOnClickListener(v -> action.run());
         return b;
     }
 
-    private LinearLayout card() {
-        LinearLayout c = vertical();
-        c.setPadding(18, 16, 18, 16);
-        c.setBackground(shape(Color.WHITE, 22));
-        c.setElevation(3);
-        return c;
+    private void card(LinearLayout parent, String title,
+                      String description, Runnable action) {
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(14), dp(12), dp(14), dp(12));
+        box.setBackground(shape(Color.WHITE));
+
+        TextView t = text(title, 18, navy, true);
+        TextView d = text(description, 14, dark, false);
+        box.addView(t);
+        box.addView(d);
+
+        LinearLayout.LayoutParams p =
+                new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(0, dp(6), 0, dp(6));
+        parent.addView(box, p);
+
+        box.setOnClickListener(v -> action.run());
     }
 
-    private void header(LinearLayout root, String subtitle) {
-        LinearLayout h = vertical();
-        h.setPadding(22, 24, 22, 24);
-        h.setBackground(shape(navy, 0));
-
-        TextView title = text("UstadhPro", 26, gold);
-        title.setTypeface(null, Typeface.BOLD);
-
-        h.addView(title);
-        h.addView(text(subtitle, 14, Color.WHITE));
-        root.addView(h);
+    private GradientDrawable shape(int color) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(14));
+        d.setStroke(dp(1), Color.rgb(225, 230, 238));
+        return d;
     }
 
-    private void page(LinearLayout root) {
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(background);
-        scroll.addView(root);
-        activity.setContentView(scroll);
-    }
-
-    private void space(LinearLayout l, int height) {
-        View v = new View(activity);
-        l.addView(v, new LinearLayout.LayoutParams(-1, height));
-    }
-
-    private EditText field(String hint) {
-        EditText e = new EditText(activity);
+    private EditText field(String hint, int inputType) {
+        EditText e = new EditText(context);
         e.setHint(hint);
-        e.setSingleLine(true);
         e.setTextSize(15);
+        e.setSingleLine(true);
+        e.setInputType(inputType);
+        e.setPadding(dp(12), dp(10), dp(12), dp(10));
+        e.setBackground(shape(Color.WHITE));
+
+        LinearLayout.LayoutParams p =
+                new LinearLayout.LayoutParams(-1, -2);
+        p.setMargins(0, dp(5), 0, dp(5));
+        e.setLayoutParams(p);
         return e;
     }
 
+    private int dp(int value) {
+        return (int) (value * context.getResources()
+                .getDisplayMetrics().density);
+    }
+
     private void message(String value) {
-        Toast.makeText(activity, value, Toast.LENGTH_SHORT).show();
+        Toast.makeText(context, value, Toast.LENGTH_SHORT).show();
     }
 
     public void showGroups() {
-        LinearLayout root = vertical();
-        header(root, schoolName + " • " + level);
+        LinearLayout l = layout();
 
-        LinearLayout body = vertical();
-        body.setPadding(18, 20, 18, 25);
+        l.addView(text(schoolName + " | " + level,
+                16, navy, true));
 
-        TextView title = text("الأفواج التعليمية", 22, navy);
-        title.setTypeface(null, Typeface.BOLD);
-        body.addView(title);
-
-        body.addView(text("إدارة وتنظيم الأفواج", 13, Color.GRAY));
-        space(body, 18);
-
-        Button add = button("+ إضافة فوج جديد", blue);
-        body.addView(add);
-        add.setOnClickListener(v -> addGroup());
-
-        space(body, 18);
+        l.addView(button("＋ إضافة فوج جديد", this::addGroup));
 
         SQLiteDatabase db = helper.getReadableDatabase();
         Cursor c = db.rawQuery(
-                "SELECT id,group_name FROM groups_table " +
+                "SELECT id, group_name FROM groups_table " +
                 "WHERE school_id=? AND level=? ORDER BY id DESC",
-                new String[]{
-                        String.valueOf(schoolId), level
-                });
+                new String[]{String.valueOf(schoolId), level});
 
         if (c.getCount() == 0) {
-            TextView empty = text(
-                    "لا توجد أفواج في هذا المستوى بعد.",
-                    15, Color.GRAY);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(5, 35, 5, 35);
-            body.addView(empty);
+            l.addView(text("لا توجد أفواج مسجلة حالياً.",
+                    15, dark, false));
         }
 
         while (c.moveToNext()) {
             long id = c.getLong(0);
             String name = c.getString(1);
 
-            LinearLayout item = card();
-
-            TextView group = text(name, 20, navy);
-            group.setTypeface(null, Typeface.BOLD);
-
-            item.addView(group);
-            item.addView(text(level, 13, Color.GRAY));
-
-            space(item, 12);
-
-            Button open = button("إدارة الفوج", navy);
-            item.addView(open);
-            open.setOnClickListener(v -> {
-                groupId = id;
-                groupName = name;
-                showGroupMenu();
-            });
-
-            body.addView(item);
-            space(body, 13);
+            card(l, name, "اضغط لفتح إدارة الفوج",
+                    () -> showGroupMenu(id, name));
         }
-
         c.close();
-        db.close();
 
-        Button back = button("العودة إلى المستويات", navy);
-        body.addView(back);
-        back.setOnClickListener(v ->
-                new SchoolManager(activity).showSchools());
+        l.addView(button("العودة إلى المستويات",
+                () -> new SchoolManager(context).showLevels(
+                        schoolId, schoolName)));
 
-        root.addView(body);
-        page(root);
+        page("إدارة الأفواج", l);
     }
 
     private void addGroup() {
-        EditText name = field("اسم الفوج");
+        EditText name = field("اسم الفوج",
+                InputType.TYPE_CLASS_TEXT);
 
-        new AlertDialog.Builder(activity)
-                .setTitle("إضافة فوج جديد")
-                .setView(name)
-                .setPositiveButton("حفظ", (d, w) -> {
+        LinearLayout box = layout();
+        box.addView(name);
+
+        new AlertDialog.Builder(context)
+                .setTitle("إضافة فوج")
+                .setView(box)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("حفظ", (dialog, which) -> {
                     String value = name.getText().toString().trim();
 
                     if (value.isEmpty()) {
@@ -216,244 +214,218 @@ public class GroupManager {
                     cv.put("school_id", schoolId);
                     cv.put("level", level);
                     cv.put("group_name", value);
+                    cv.put("created_at", now());
 
-                    SQLiteDatabase db = helper.getWritableDatabase();
-                    db.insert("groups_table", null, cv);
-                    db.close();
+                    long result = helper.getWritableDatabase()
+                            .insert("groups_table", null, cv);
 
-                    showGroups();
-                    message("تمت إضافة الفوج");
-                })
+                    if (result == -1) {
+                        message("تعذرت إضافة الفوج");
+                    } else {
+                        message("تمت إضافة الفوج");
+                        showGroups();
+                    }
+                }).show();
+    }
+
+    private void showGroupMenu(long groupId, String groupName) {
+        LinearLayout l = layout();
+
+        l.addView(text(groupName, 22, navy, true));
+
+        card(l, "الحصص",
+                "عرض سجل الحصص المسجلة",
+                () -> showSessions(groupId, groupName));
+
+        card(l, "إضافة حصة",
+                "تسجيل حصة جديدة وحساب دخلها",
+                () -> addSession(groupId, groupName));
+
+        card(l, "الملخص المالي",
+                "إجمالي الحصص والمدفوعات",
+                () -> showSummary(groupId, groupName));
+
+        card(l, "مدفوعات الفوج",
+                "إضافة وعرض المبالغ المدفوعة",
+                () -> new GroupPaymentManager(
+                        context, groupId, groupName).showPayments());
+
+        l.addView(button("العودة إلى الأفواج", this::showGroups));
+
+        page("إدارة الفوج", l);
+    }
+
+    private void addSession(long groupId, String groupName) {
+        LinearLayout l = layout();
+
+        EditText date = field("التاريخ: 2026-12-21",
+                InputType.TYPE_CLASS_DATETIME);
+        EditText start = field("وقت البداية: 08:00",
+                InputType.TYPE_CLASS_DATETIME);
+        EditText end = field("وقت النهاية: 09:30",
+                InputType.TYPE_CLASS_DATETIME);
+        EditText present = field("عدد الحاضرين",
+                InputType.TYPE_CLASS_NUMBER);
+        EditText absent = field("عدد الغائبين",
+                InputType.TYPE_CLASS_NUMBER);
+        EditText price = field("سعر التلميذ",
+                InputType.TYPE_CLASS_NUMBER |
+                InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText notes = field("ملاحظات",
+                InputType.TYPE_CLASS_TEXT);
+
+        date.setText(new SimpleDateFormat(
+                "yyyy-MM-dd", Locale.getDefault()).format(new Date()));
+
+        l.addView(date);
+        l.addView(start);
+        l.addView(end);
+        l.addView(present);
+        l.addView(absent);
+        l.addView(price);
+        l.addView(notes);
+
+        new AlertDialog.Builder(context)
+                .setTitle("تسجيل حصة - " + groupName)
+                .setView(l)
                 .setNegativeButton("إلغاء", null)
-                .show();
-    }
-
-    private void showGroupMenu() {
-        LinearLayout root = vertical();
-        header(root, schoolName + " • " + groupName);
-
-        LinearLayout body = vertical();
-        body.setPadding(18, 20, 18, 25);
-
-        TextView title = text(groupName, 23, navy);
-        title.setTypeface(null, Typeface.BOLD);
-        body.addView(title);
-
-        body.addView(text(level, 14, Color.GRAY));
-        space(body, 20);
-
-        addMenuCard(body, "تسجيل حصة جديدة",
-                "تسجيل الحضور والغياب والمداخيل",
-                "فتح تسجيل الحصة", blue,
-                this::addSession);
-
-        addMenuCard(body, "سجل الحصص",
-                "عرض جميع الحصص المسجلة",
-                "عرض السجل", navy,
-                this::showSessions);
-
-        addMenuCard(body, "الملخص المالي",
-                "مداخيل الحصص والمدفوعات والرصيد",
-                "عرض الملخص", blue,
-                this::showSummary);
-
-        Button back = button("العودة إلى الأفواج", navy);
-        body.addView(back);
-        back.setOnClickListener(v -> showGroups());
-
-        root.addView(body);
-        page(root);
-    }
-
-    private void addMenuCard(LinearLayout body, String title,
-                             String desc, String action, int color,
-                             Runnable callback) {
-        LinearLayout c = card();
-
-        TextView t = text(title, 19, navy);
-        t.setTypeface(null, Typeface.BOLD);
-
-        c.addView(t);
-        c.addView(text(desc, 13, Color.GRAY));
-        space(c, 10);
-
-        Button b = button(action, color);
-        c.addView(b);
-        b.setOnClickListener(v -> callback.run());
-
-        body.addView(c);
-        space(body, 14);
-    }
-
-    private void addSession() {
-        SQLiteDatabase db = helper.getReadableDatabase();
-
-        Cursor cursor = db.rawQuery(
-                "SELECT COALESCE(MAX(session_number),0)+1 " +
-                "FROM group_sessions WHERE group_id=?",
-                new String[]{String.valueOf(groupId)});
-
-        int number = 1;
-        if (cursor.moveToFirst()) {
-            number = cursor.getInt(0);
-        }
-
-        cursor.close();
-        db.close();
-
-        final int sessionNumber = number;
-
-        EditText date = field("التاريخ YYYY-MM-DD");
-        EditText start = field("وقت البداية");
-        EditText end = field("وقت النهاية");
-        EditText present = field("عدد الحاضرين");
-        EditText absent = field("عدد الغائبين");
-        EditText price = field("سعر التلميذ");
-        EditText notes = field("ملاحظات");
-
-        present.setInputType(2);
-        absent.setInputType(2);
-        price.setInputType(8194);
-
-        LinearLayout box = vertical();
-        box.setPadding(20, 8, 20, 5);
-
-        TextView numberTitle = text(
-                "الحصة رقم " + sessionNumber, 18, navy);
-        numberTitle.setTypeface(null, Typeface.BOLD);
-
-        box.addView(numberTitle);
-        box.addView(date);
-        box.addView(start);
-        box.addView(end);
-        box.addView(present);
-        box.addView(absent);
-        box.addView(price);
-        box.addView(notes);
-
-        new AlertDialog.Builder(activity)
-                .setTitle("تسجيل حصة جماعية")
-                .setView(box)
-                .setPositiveButton("حفظ الحصة", (d, w) -> {
+                .setPositiveButton("حفظ", (dialog, which) -> {
                     try {
-                        String day = date.getText().toString().trim();
-
                         int p = Integer.parseInt(
                                 present.getText().toString().trim());
-
                         int a = Integer.parseInt(
                                 absent.getText().toString().trim());
-
                         double cost = Double.parseDouble(
                                 price.getText().toString().trim());
 
-                        if (!day.matches("\\d{4}-\\d{2}-\\d{2}")
-                                || p < 0 || a < 0 || cost < 0) {
-                            message("تحقق من التاريخ والأرقام");
+                        if (p < 0 || a < 0 || cost < 0) {
+                            message("القيم يجب أن تكون موجبة");
                             return;
                         }
+
+                        String d = date.getText().toString().trim();
+                        String s = start.getText().toString().trim();
+                        String e = end.getText().toString().trim();
+
+                        if (d.isEmpty() || s.isEmpty() || e.isEmpty()) {
+                            message("أكمل التاريخ والتوقيت");
+                            return;
+                        }
+
+                        SQLiteDatabase db = helper.getWritableDatabase();
+
+                        Cursor c = db.rawQuery(
+                                "SELECT COALESCE(MAX(session_number),0)+1 " +
+                                "FROM group_sessions WHERE group_id=?",
+                                new String[]{String.valueOf(groupId)});
+
+                        int number = 1;
+                        if (c.moveToFirst()) number = c.getInt(0);
+                        c.close();
 
                         ContentValues cv = new ContentValues();
                         cv.put("group_id", groupId);
-                        cv.put("session_number", sessionNumber);
-                        cv.put("session_date", day);
-                        cv.put("start_time",
-                                start.getText().toString().trim());
-                        cv.put("end_time",
-                                end.getText().toString().trim());
+                        cv.put("session_number", number);
+                        cv.put("session_date", d);
+                        cv.put("start_time", s);
+                        cv.put("end_time", e);
                         cv.put("present_count", p);
                         cv.put("absent_count", a);
                         cv.put("price_per_student", cost);
-                        cv.put("notes",
-                                notes.getText().toString().trim());
+                        cv.put("notes", notes.getText().toString().trim());
+                        cv.put("created_at", now());
 
-                        SQLiteDatabase writable =
-                                helper.getWritableDatabase();
-
-                        long result = writable.insert(
+                        long result = db.insert(
                                 "group_sessions", null, cv);
 
-                        writable.close();
-
                         if (result == -1) {
-                            message("تعذر حفظ الحصة");
-                            return;
+                            message("تعذرت إضافة الحصة");
+                        } else {
+                            message("تم تسجيل الحصة بنجاح");
+                            showSessions(groupId, groupName);
                         }
 
-                        showGroupMenu();
-                        message("تم حفظ الحصة بنجاح");
-
-                    } catch (Exception e) {
-                        message("أدخل الأعداد والسعر بشكل صحيح");
+                    } catch (Exception ex) {
+                        message("تحقق من الأعداد والسعر المدخل");
                     }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+                }).show();
     }
 
-    private void showSessions() {
-        LinearLayout root = vertical();
-        header(root, "سجل حصص " + groupName);
+    private void showSessions(long groupId, String groupName) {
+        LinearLayout l = layout();
 
-        LinearLayout body = vertical();
-        body.setPadding(18, 20, 18, 25);
+        l.addView(button("＋ إضافة حصة",
+                () -> addSession(groupId, groupName)));
 
-        SQLiteDatabase db = helper.getReadableDatabase();
-        Cursor c = db.rawQuery(
-                "SELECT session_number,session_date," +
-                "present_count,absent_count,price_per_student " +
+        Cursor c = helper.getReadableDatabase().rawQuery(
+                "SELECT session_number, session_date, start_time, " +
+                "end_time, present_count, absent_count, " +
+                "price_per_student, notes " +
                 "FROM group_sessions WHERE group_id=? " +
                 "ORDER BY session_number DESC",
                 new String[]{String.valueOf(groupId)});
 
+        double total = 0;
+
         while (c.moveToNext()) {
             int number = c.getInt(0);
             String date = c.getString(1);
-            int p = c.getInt(2);
-            int a = c.getInt(3);
-            double price = c.getDouble(4);
+            String start = c.getString(2);
+            String end = c.getString(3);
+            int present = c.getInt(4);
+            int absent = c.getInt(5);
+            double price = c.getDouble(6);
+            String note = c.getString(7);
 
-            LinearLayout item = card();
+            double income = present * price;
+            total += income;
 
-            TextView title = text(
-                    "الحصة رقم " + number, 18, navy);
-            title.setTypeface(null, Typeface.BOLD);
+            String details =
+                    "التاريخ: " + date +
+                    "\nالتوقيت: " + start + " - " + end +
+                    "\nالحاضرون: " + present +
+                    "\nالغائبون: " + absent +
+                    "\nسعر التلميذ: " + money(price) +
+                    "\nدخل الحصة: " + money(income);
 
-            item.addView(title);
-            item.addView(text("التاريخ: " + date, 14, dark));
-            item.addView(text("الحاضرون: " + p, 14, dark));
-            item.addView(text("الغائبون: " + a, 14, dark));
-            item.addView(text(
-                    "مداخيل الحصة: " + (p * price),
-                    15, blue));
+            if (note != null && !note.isEmpty()) {
+                details += "\nملاحظات: " + note;
+            }
 
-            body.addView(item);
-            space(body, 12);
+            card(l, "الحصة رقم " + number, details, () -> {});
         }
-
         c.close();
-        db.close();
 
-        Button back = button("العودة إلى الفوج", navy);
-        body.addView(back);
-        back.setOnClickListener(v -> showGroupMenu());
+        l.addView(text("مجموع مداخيل الحصص: " + money(total),
+                18, navy, true));
 
-        root.addView(body);
-        page(root);
+        l.addView(button("العودة إلى الفوج",
+                () -> showGroupMenu(groupId, groupName)));
+
+        page("سجل الحصص", l);
     }
 
-    private void showSummary() {
+    private void showSummary(long groupId, String groupName) {
         SQLiteDatabase db = helper.getReadableDatabase();
 
         Cursor c = db.rawQuery(
-                "SELECT COALESCE(SUM(present_count * " +
-                "price_per_student),0) FROM group_sessions " +
-                "WHERE group_id=?",
+                "SELECT COUNT(*), " +
+                "COALESCE(SUM(present_count * price_per_student),0), " +
+                "COALESCE(SUM(present_count),0), " +
+                "COALESCE(SUM(absent_count),0) " +
+                "FROM group_sessions WHERE group_id=?",
                 new String[]{String.valueOf(groupId)});
 
+        int sessions = 0;
         double income = 0;
+        int present = 0;
+        int absent = 0;
+
         if (c.moveToFirst()) {
-            income = c.getDouble(0);
+            sessions = c.getInt(0);
+            income = c.getDouble(1);
+            present = c.getInt(2);
+            absent = c.getInt(3);
         }
         c.close();
 
@@ -463,58 +435,36 @@ public class GroupManager {
                 new String[]{String.valueOf(groupId)});
 
         double paid = 0;
-        if (payments.moveToFirst()) {
-            paid = payments.getDouble(0);
-        }
-
+        if (payments.moveToFirst()) paid = payments.getDouble(0);
         payments.close();
-        db.close();
 
-        LinearLayout root = vertical();
-        header(root, "الملخص المالي • " + groupName);
+        LinearLayout l = layout();
 
-        LinearLayout body = vertical();
-        body.setPadding(18, 25, 18, 25);
+        card(l, "عدد الحصص", String.valueOf(sessions), () -> {});
+        card(l, "مجموع الحاضرين", String.valueOf(present), () -> {});
+        card(l, "مجموع الغائبين", String.valueOf(absent), () -> {});
+        card(l, "دخل الحصص", money(income), () -> {});
+        card(l, "المدفوعات المسجلة", money(paid), () -> {});
 
-        TextView title = text("الوضعية المالية", 22, navy);
-        title.setTypeface(null, Typeface.BOLD);
-        body.addView(title);
+        l.addView(text(
+                "ملاحظة: المدفوعات المسجلة لا تُطرح تلقائياً " +
+                "من دخل الحصص حتى لا نفترض أنها مرتبطة به.",
+                13, dark, false));
 
-        space(body, 18);
+        l.addView(button("العودة إلى الفوج",
+                () -> showGroupMenu(groupId, groupName)));
 
-        addFinancialCard(body, "إجمالي مداخيل الحصص",
-                income, blue);
-
-        addFinancialCard(body, "المدفوعات المسجلة",
-                paid, navy);
-
-        addFinancialCard(body, "الرصيد المتبقي",
-                income - paid, gold);
-
-        Button back = button("العودة إلى الفوج", navy);
-        body.addView(back);
-        back.setOnClickListener(v -> showGroupMenu());
-
-        root.addView(body);
-        page(root);
+        page("الملخص المالي", l);
     }
 
-    private void addFinancialCard(LinearLayout body,
-                                  String title,
-                                  double amount,
-                                  int color) {
-        LinearLayout c = card();
+    private String now() {
+        return new SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss",
+                Locale.getDefault()).format(new Date());
+    }
 
-        c.addView(text(title, 15, Color.GRAY));
-
-        TextView value = text(
-                String.format(java.util.Locale.US,
-                        "%.2f دج", amount),
-                23, color);
-        value.setTypeface(null, Typeface.BOLD);
-
-        c.addView(value);
-        body.addView(c);
-        space(body, 13);
+    private String money(double value) {
+        return String.format(Locale.getDefault(),
+                "%,.2f دج", value);
     }
 }
