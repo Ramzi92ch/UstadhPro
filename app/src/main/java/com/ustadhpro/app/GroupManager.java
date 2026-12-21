@@ -1,9 +1,7 @@
-
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
 import android.app.Dialog;
-import android.app.DatePickerDialog;
 import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
@@ -22,9 +20,9 @@ import android.view.View;
 import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
-import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
+import java.text.ParseException;
 
 public class GroupManager {
 
@@ -138,6 +136,7 @@ public class GroupManager {
         ));
 
         back.setOnClickListener(v -> menuDialog.dismiss());
+
         page.addView(header);
 
         LinearLayout info = createCard();
@@ -160,7 +159,7 @@ public class GroupManager {
 
         TextView school = createText(
                 "المؤسسة: " +
-                (schoolName.isEmpty() ? "غير محددة" : schoolName),
+                        (schoolName.isEmpty() ? "غير محددة" : schoolName),
                 16, TEXT, false
         );
         school.setGravity(Gravity.CENTER);
@@ -169,7 +168,7 @@ public class GroupManager {
 
         TextView levelText = createText(
                 "المستوى: " +
-                (level.isEmpty() ? "غير محدد" : level),
+                        (level.isEmpty() ? "غير محدد" : level),
                 16, TEXT, false
         );
         levelText.setGravity(Gravity.CENTER);
@@ -223,21 +222,8 @@ public class GroupManager {
 
         LinearLayout.LayoutParams row2Params =
                 new LinearLayout.LayoutParams(-1, -2);
-        row2Params.setMargins(0, dp(12), 0, dp(12));
+        row2Params.setMargins(0, dp(12), 0, dp(18));
         page.addView(row2, row2Params);
-
-        // إحصاء الحضور بين تاريخين
-        LinearLayout attendanceCard = createCardButton(
-                "◉",
-                "إحصاء الحضور",
-                "مجموع الحاضرين ومتوسط الحضور بين تاريخين",
-                this::showAttendanceStatistics
-        );
-
-        LinearLayout.LayoutParams attendanceParams =
-                new LinearLayout.LayoutParams(-1, dp(155));
-        attendanceParams.setMargins(0, dp(2), 0, dp(18));
-        page.addView(attendanceCard, attendanceParams);
 
         TextView close = createOutlineButton("‹    عودة");
 
@@ -343,20 +329,274 @@ public class GroupManager {
 
         String[] options = {
                 "تسجيل حصة جديدة",
-                "سجل الحصص"
+                "سجل الحصص",
+                "إحصاء الحضور بين تاريخين"
         };
 
         new AlertDialog.Builder(context)
                 .setTitle("الحصص الجماعية")
                 .setItems(options, (dialog, which) -> {
+
                     if (which == 0) {
                         showAddSession();
-                    } else {
+
+                    } else if (which == 1) {
                         showSessions();
+
+                    } else {
+                        showAttendancePeriod();
                     }
                 })
                 .setNegativeButton("عودة", (d, w) -> showMenu())
                 .show();
+    }
+
+    // =========================================
+    // إحصاء الحضور بين تاريخين
+    // =========================================
+
+    private void showAttendancePeriod() {
+
+        LinearLayout form = createForm();
+
+        EditText fromDate = createInput(
+                "من تاريخ (yyyy-MM-dd)"
+        );
+
+        EditText toDate = createInput(
+                "إلى تاريخ (yyyy-MM-dd)"
+        );
+
+        String today = new SimpleDateFormat(
+                "yyyy-MM-dd", Locale.getDefault()
+        ).format(new Date());
+
+        fromDate.setText(today);
+        toDate.setText(today);
+
+        form.addView(fromDate);
+        form.addView(toDate);
+
+        new AlertDialog.Builder(context)
+                .setTitle("إحصاء حضور الفوج")
+                .setMessage(
+                        "أدخل تاريخ بداية الفترة وتاريخ نهايتها"
+                )
+                .setView(form)
+                .setPositiveButton("عرض الإحصاء", (dialog, which) -> {
+
+                    String from = fromDate.getText()
+                            .toString().trim();
+
+                    String to = toDate.getText()
+                            .toString().trim();
+
+                    if (!isValidDate(from) || !isValidDate(to)) {
+                        toast("أدخل التاريخ بصيغة yyyy-MM-dd");
+                        return;
+                    }
+
+                    if (from.compareTo(to) > 0) {
+                        toast("تاريخ البداية يجب أن يسبق تاريخ النهاية");
+                        return;
+                    }
+
+                    calculateAttendance(from, to);
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private boolean isValidDate(String date) {
+
+        SimpleDateFormat format = new SimpleDateFormat(
+                "yyyy-MM-dd", Locale.US
+        );
+
+        format.setLenient(false);
+
+        try {
+            Date parsed = format.parse(date);
+            return parsed != null &&
+                    format.format(parsed).equals(date);
+
+        } catch (ParseException e) {
+            return false;
+        }
+    }
+
+    private void calculateAttendance(
+            String fromDate,
+            String toDate
+    ) {
+
+        SQLiteDatabase db = databaseHelper.getReadableDatabase();
+
+        Cursor cursor = db.rawQuery(
+                "SELECT " +
+                        "COUNT(*), " +
+                        "COALESCE(SUM(present_count), 0), " +
+                        "COALESCE(SUM(absent_count), 0), " +
+                        "COALESCE(AVG(present_count), 0) " +
+                "FROM group_sessions " +
+                "WHERE group_id=? " +
+                "AND session_date >= ? " +
+                "AND session_date <= ?",
+                new String[]{
+                        String.valueOf(groupId),
+                        fromDate,
+                        toDate
+                }
+        );
+
+        int sessionCount = 0;
+        int totalPresent = 0;
+        int totalAbsent = 0;
+        double averagePresent = 0;
+
+        if (cursor.moveToFirst()) {
+            sessionCount = cursor.getInt(0);
+            totalPresent = cursor.getInt(1);
+            totalAbsent = cursor.getInt(2);
+            averagePresent = cursor.getDouble(3);
+        }
+
+        cursor.close();
+
+        if (sessionCount == 0) {
+            new AlertDialog.Builder(context)
+                    .setTitle("إحصاء الحضور")
+                    .setMessage(
+                            "لا توجد حصص مسجلة لهذا الفوج خلال الفترة المحددة.\n\n" +
+                            "من: " + fromDate +
+                            "\nإلى: " + toDate
+                    )
+                    .setPositiveButton("حسناً", null)
+                    .show();
+
+            return;
+        }
+
+        showAttendanceResult(
+                fromDate,
+                toDate,
+                sessionCount,
+                totalPresent,
+                totalAbsent,
+                averagePresent
+        );
+    }
+
+    private void showAttendanceResult(
+            String fromDate,
+            String toDate,
+            int sessionCount,
+            int totalPresent,
+            int totalAbsent,
+            double averagePresent
+    ) {
+
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(15), dp(20), dp(15));
+        content.setBackgroundColor(BACKGROUND);
+
+        TextView group = createText(
+                "الفوج: " + groupName,
+                21, BLUE, true
+        );
+        group.setGravity(Gravity.CENTER);
+        content.addView(group);
+
+        TextView period = createText(
+                "الفترة: " + fromDate + " إلى " + toDate,
+                13, TEXT, false
+        );
+        period.setGravity(Gravity.CENTER);
+        period.setPadding(0, dp(8), 0, dp(15));
+        content.addView(period);
+
+        addAttendanceRow(
+                content,
+                "عدد الحصص المسجلة",
+                String.valueOf(sessionCount),
+                BLUE
+        );
+
+        addAttendanceRow(
+                content,
+                "مجموع الحاضرين",
+                String.valueOf(totalPresent),
+                GREEN
+        );
+
+        addAttendanceRow(
+                content,
+                "مجموع الغائبين",
+                String.valueOf(totalAbsent),
+                RED
+        );
+
+        View separator = new View(context);
+        separator.setBackgroundColor(GOLD);
+
+        LinearLayout.LayoutParams separatorParams =
+                new LinearLayout.LayoutParams(-1, dp(2));
+
+        separatorParams.setMargins(0, dp(12), 0, dp(12));
+        content.addView(separator, separatorParams);
+
+        TextView averageTitle = createText(
+                "متوسط الحضور في الحصة الواحدة",
+                16, BLUE, true
+        );
+        averageTitle.setGravity(Gravity.CENTER);
+        content.addView(averageTitle);
+
+        TextView averageValue = createText(
+                String.format(
+                        Locale.US, "%.2f", averagePresent
+                ),
+                30, GREEN, true
+        );
+        averageValue.setGravity(Gravity.CENTER);
+        averageValue.setPadding(0, dp(8), 0, dp(5));
+        content.addView(averageValue);
+
+        new AlertDialog.Builder(context)
+                .setTitle("نتيجة إحصاء الحضور")
+                .setView(content)
+                .setPositiveButton("حسناً", null)
+                .show();
+    }
+
+    private void addAttendanceRow(
+            LinearLayout content,
+            String label,
+            String value,
+            int color
+    ) {
+
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(10), 0, dp(10));
+
+        TextView name = createText(
+                label, 14, TEXT, false
+        );
+
+        row.addView(
+                name,
+                new LinearLayout.LayoutParams(0, -2, 1)
+        );
+
+        TextView number = createText(
+                value, 18, color, true
+        );
+
+        row.addView(number);
+        content.addView(row);
     }
 
     // =========================================
@@ -483,8 +723,8 @@ public class GroupManager {
                         String sessionDate =
                                 date.getText().toString().trim();
 
-                        if (sessionDate.isEmpty()) {
-                            toast("أدخل تاريخ الحصة");
+                        if (!isValidDate(sessionDate)) {
+                            toast("أدخل تاريخاً صحيحاً بصيغة yyyy-MM-dd");
                             return;
                         }
 
@@ -610,363 +850,6 @@ public class GroupManager {
                         (d, w) -> showSessionsMenu())
                 .show();
     }
-    
-    // =========================================
-    // إحصاء الحضور بين تاريخين
-    // =========================================
-
-    private void showAttendanceStatistics() {
-
-        LinearLayout form = createForm();
-
-        EditText startDate = createInput("تاريخ البداية");
-        EditText endDate = createInput("تاريخ النهاية");
-
-        SimpleDateFormat sdf = new SimpleDateFormat(
-                "yyyy-MM-dd", Locale.getDefault()
-        );
-
-        Calendar today = Calendar.getInstance();
-
-        endDate.setText(sdf.format(today.getTime()));
-
-        Calendar firstDay = Calendar.getInstance();
-        firstDay.add(Calendar.MONTH, -1);
-        startDate.setText(sdf.format(firstDay.getTime()));
-
-        startDate.setFocusable(false);
-        startDate.setClickable(true);
-
-        endDate.setFocusable(false);
-        endDate.setClickable(true);
-
-        startDate.setOnClickListener(v ->
-                showDatePicker(startDate));
-
-        endDate.setOnClickListener(v ->
-                showDatePicker(endDate));
-
-        TextView info = createText(
-                "اختر الفترة الزمنية التي تريد معرفة إحصائيات حضورها",
-                14, TEXT, false
-        );
-
-        info.setGravity(Gravity.CENTER);
-        info.setPadding(0, dp(8), 0, dp(12));
-
-        form.addView(info);
-        form.addView(startDate);
-        form.addView(endDate);
-
-        new AlertDialog.Builder(context)
-                .setTitle("إحصاء حضور الفوج")
-                .setView(form)
-                .setPositiveButton("حساب الإحصائيات",
-                        (dialog, which) -> {
-
-                    String from = startDate.getText()
-                            .toString().trim();
-
-                    String to = endDate.getText()
-                            .toString().trim();
-
-                    if (!isValidDate(from) || !isValidDate(to)) {
-                        toast("يرجى اختيار تاريخين صحيحين");
-                        return;
-                    }
-
-                    if (from.compareTo(to) > 0) {
-                        toast("تاريخ البداية يجب أن يسبق تاريخ النهاية");
-                        return;
-                    }
-
-                    calculateAttendance(from, to);
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
-    }
-
-    // =========================================
-    // اختيار التاريخ
-    // =========================================
-
-    private void showDatePicker(EditText target) {
-
-        Calendar calendar = Calendar.getInstance();
-
-        try {
-            SimpleDateFormat sdf = new SimpleDateFormat(
-                    "yyyy-MM-dd", Locale.getDefault()
-            );
-
-            Date date = sdf.parse(
-                    target.getText().toString()
-            );
-
-            if (date != null) {
-                calendar.setTime(date);
-            }
-
-        } catch (Exception ignored) {
-        }
-
-        DatePickerDialog picker = new DatePickerDialog(
-                context,
-                (view, year, month, day) -> {
-
-                    String selected = String.format(
-                            Locale.US,
-                            "%04d-%02d-%02d",
-                            year, month + 1, day
-                    );
-
-                    target.setText(selected);
-                },
-                calendar.get(Calendar.YEAR),
-                calendar.get(Calendar.MONTH),
-                calendar.get(Calendar.DAY_OF_MONTH)
-        );
-
-        picker.show();
-    }
-
-    // =========================================
-    // التحقق من صحة التاريخ
-    // =========================================
-
-    private boolean isValidDate(String value) {
-
-        try {
-
-            SimpleDateFormat sdf = new SimpleDateFormat(
-                    "yyyy-MM-dd", Locale.US
-            );
-
-            sdf.setLenient(false);
-
-            Date date = sdf.parse(value);
-
-            return date != null &&
-                    value.equals(sdf.format(date));
-
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    // =========================================
-    // حساب إحصائيات الحضور
-    // =========================================
-
-    private void calculateAttendance(
-            String fromDate,
-            String toDate
-    ) {
-
-        SQLiteDatabase db = databaseHelper.getReadableDatabase();
-
-        Cursor cursor = db.rawQuery(
-                "SELECT " +
-                "COUNT(*), " +
-                "COALESCE(SUM(present_count), 0), " +
-                "COALESCE(AVG(present_count), 0) " +
-                "FROM group_sessions " +
-                "WHERE group_id=? " +
-                "AND session_date >= ? " +
-                "AND session_date <= ?",
-                new String[]{
-                        String.valueOf(groupId),
-                        fromDate,
-                        toDate
-                }
-        );
-
-        int sessionsCount = 0;
-        int totalPresent = 0;
-        double average = 0;
-
-        if (cursor.moveToFirst()) {
-
-            sessionsCount = cursor.getInt(0);
-            totalPresent = cursor.getInt(1);
-            average = cursor.getDouble(2);
-        }
-
-        cursor.close();
-
-        showAttendanceResult(
-                fromDate,
-                toDate,
-                sessionsCount,
-                totalPresent,
-                average
-        );
-    }
-
-    // =========================================
-    // عرض نتيجة إحصائيات الحضور
-    // =========================================
-
-    private void showAttendanceResult(
-            String fromDate,
-            String toDate,
-            int sessionsCount,
-            int totalPresent,
-            double average
-    ) {
-
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(18), dp(18), dp(18), dp(18));
-        content.setBackgroundColor(BACKGROUND);
-
-        TextView title = createText(
-                "إحصائيات حضور الفوج",
-                21, DARK_BLUE, true
-        );
-
-        title.setGravity(Gravity.CENTER);
-        title.setPadding(0, 0, 0, dp(8));
-        content.addView(title);
-
-        TextView group = createText(
-                groupName, 17, BLUE, true
-        );
-
-        group.setGravity(Gravity.CENTER);
-        group.setPadding(0, 0, 0, dp(12));
-        content.addView(group);
-
-        LinearLayout periodCard = createCard();
-        periodCard.setPadding(dp(12), dp(12), dp(12), dp(12));
-
-        TextView period = createText(
-                "الفترة المحددة\nمن: " + fromDate +
-                "\nإلى: " + toDate,
-                14, TEXT, true
-        );
-
-        period.setGravity(Gravity.CENTER);
-        periodCard.addView(period);
-
-        LinearLayout.LayoutParams periodParams =
-                new LinearLayout.LayoutParams(-1, -2);
-
-        periodParams.setMargins(0, 0, 0, dp(14));
-        content.addView(periodCard, periodParams);
-
-        addAttendanceStat(
-                content,
-                "مجموع الحاضرين",
-                String.valueOf(totalPresent),
-                BLUE,
-                "👥"
-        );
-
-        addAttendanceStat(
-                content,
-                "عدد الحصص",
-                String.valueOf(sessionsCount),
-                GOLD,
-                "▦"
-        );
-
-        addAttendanceStat(
-                content,
-                "متوسط الحضور في الحصة",
-                String.format(
-                        Locale.getDefault(),
-                        "%.2f",
-                        average
-                ),
-                GREEN,
-                "◉"
-        );
-
-        if (sessionsCount == 0) {
-
-            TextView empty = createText(
-                    "لا توجد حصص مسجلة خلال هذه الفترة",
-                    14, RED, true
-            );
-
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, dp(14), 0, dp(5));
-            content.addView(empty);
-        }
-
-        ScrollView scroll = new ScrollView(context);
-        scroll.addView(content);
-
-        new AlertDialog.Builder(context)
-                .setTitle("نتائج الإحصائيات")
-                .setView(scroll)
-                .setPositiveButton("إغلاق", (d, w) -> {
-                })
-                .setNeutralButton("فترة أخرى",
-                        (d, w) -> showAttendanceStatistics())
-                .show();
-    }
-
-    // =========================================
-    // بطاقة إحصائية
-    // =========================================
-
-    private void addAttendanceStat(
-            LinearLayout content,
-            String label,
-            String value,
-            int color,
-            String icon
-    ) {
-
-        LinearLayout card = createCard();
-
-        card.setGravity(Gravity.CENTER);
-        card.setPadding(dp(12), dp(14), dp(12), dp(14));
-
-        GradientDrawable background = new GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{
-                        Color.WHITE,
-                        Color.rgb(230, 239, 255)
-                }
-        );
-
-        background.setCornerRadius(dp(20));
-        background.setStroke(dp(1), color);
-
-        card.setBackground(background);
-
-        TextView iconView = createText(
-                icon, 27, color, true
-        );
-
-        iconView.setGravity(Gravity.CENTER);
-        card.addView(iconView);
-
-        TextView title = createText(
-                label, 15, TEXT, true
-        );
-
-        title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(5), 0, dp(5));
-        card.addView(title);
-
-        TextView number = createText(
-                value, 29, color, true
-        );
-
-        number.setGravity(Gravity.CENTER);
-        card.addView(number);
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(-1, -2);
-
-        params.setMargins(0, 0, 0, dp(12));
-
-        content.addView(card, params);
-    }
 
     // =========================================
     // تفاصيل الحصة وحذفها
@@ -1077,7 +960,7 @@ public class GroupManager {
                         String paymentDate =
                                 date.getText().toString().trim();
 
-                        if (value <= 0 || paymentDate.isEmpty()) {
+                        if (value <= 0 || !isValidDate(paymentDate)) {
                             toast("أدخل مبلغاً وتاريخاً صحيحين");
                             return;
                         }
@@ -1243,7 +1126,7 @@ public class GroupManager {
                         String newDate =
                                 date.getText().toString().trim();
 
-                        if (value <= 0 || newDate.isEmpty()) {
+                        if (value <= 0 || !isValidDate(newDate)) {
                             toast("تحقق من المبلغ والتاريخ");
                             return;
                         }
@@ -1262,24 +1145,269 @@ public class GroupManager {
                                         values,
                                         "id=? AND group_id=?",
                                         new String[]{
-                                                                                        String.valueOf(paymentId),
-                                        String.valueOf(groupId)
-                                }
-                        );
+                                                String.valueOf(paymentId),
+                                                String.valueOf(groupId)
+                                        }
+                                );
 
-                        if (updated > 0) {
-                            toast("تم تعديل الدفعة بنجاح");
-                            showPayments();
-                        } else {
-                            toast("لم يتم تعديل الدفعة");
-                        }
+                        toast(updated > 0
+                                ? "تم تعديل الدفعة بنجاح"
+                                : "تعذر تعديل الدفعة");
 
                     } catch (Exception e) {
-                        toast("تحقق من قيمة المبلغ");
+                        toast("تحقق من المبلغ المدخل");
                     }
-
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
+    }
+
+    // =========================================
+    // حذف دفعة
+    // =========================================
+
+    private void confirmDeletePayment(long paymentId) {
+
+        new AlertDialog.Builder(context)
+                .setTitle("تأكيد حذف الدفعة")
+                .setMessage("هل تريد حذف هذه الدفعة؟")
+                .setPositiveButton("حذف", (dialog, which) -> {
+
+                    int deleted = databaseHelper
+                            .getWritableDatabase()
+                            .delete(
+                                    "group_payments",
+                                    "id=? AND group_id=?",
+                                    new String[]{
+                                            String.valueOf(paymentId),
+                                            String.valueOf(groupId)
+                                    }
+                            );
+
+                    toast(deleted > 0
+                            ? "تم حذف الدفعة"
+                            : "تعذر حذف الدفعة");
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    // =========================================
+    // الملخص المالي
+    // =========================================
+
+    private void showFinancialSummary() {
+
+        SQLiteDatabase db = databaseHelper.getReadableDatabase();
+
+        double income = 0;
+        double payments = 0;
+        int sessionCount = 0;
+
+        Cursor sessions = db.rawQuery(
+                "SELECT COUNT(*), " +
+                "COALESCE(SUM(present_count * price_per_student), 0) " +
+                "FROM group_sessions WHERE group_id=?",
+                new String[]{String.valueOf(groupId)}
+        );
+
+        if (sessions.moveToFirst()) {
+            sessionCount = sessions.getInt(0);
+            income = sessions.getDouble(1);
+        }
+
+        sessions.close();
+
+        Cursor paid = db.rawQuery(
+                "SELECT COALESCE(SUM(amount), 0) " +
+                "FROM group_payments WHERE group_id=?",
+                new String[]{String.valueOf(groupId)}
+        );
+
+        if (paid.moveToFirst()) {
+            payments = paid.getDouble(0);
+        }
+
+        paid.close();
+
+        double difference = income - payments;
+
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(18), dp(20), dp(18));
+
+        TextView group = createText(
+                "الفوج: " + groupName, 21, BLUE, true
+        );
+        group.setGravity(Gravity.CENTER);
+        group.setPadding(0, 0, 0, dp(15));
+        content.addView(group);
+
+        addSummaryRow(
+                content, "عدد الحصص المسجلة",
+                String.valueOf(sessionCount), BLUE
+        );
+
+        addSummaryRow(
+                content, "إجمالي مستحقات الحصص",
+                formatMoney(income), BLUE
+        );
+
+        addSummaryRow(
+                content, "إجمالي الدفعات",
+                formatMoney(payments), GREEN
+        );
+
+        View separator = new View(context);
+        separator.setBackgroundColor(GOLD);
+
+        LinearLayout.LayoutParams separatorParams =
+                new LinearLayout.LayoutParams(-1, dp(2));
+
+        separatorParams.setMargins(0, dp(15), 0, dp(15));
+        content.addView(separator, separatorParams);
+
+        int differenceColor = difference > 0
+                ? RED : difference < 0 ? GREEN : TEXT;
+
+        String differenceLabel = difference > 0
+                ? "المبلغ المتبقي" :
+                difference < 0 ? "الدفعات الزائدة" : "الحساب متوازن";
+
+        TextView label = createText(
+                differenceLabel, 18, differenceColor, true
+        );
+        label.setGravity(Gravity.CENTER);
+        content.addView(label);
+
+        TextView value = createText(
+                formatMoney(Math.abs(difference)),
+                27, differenceColor, true
+        );
+        value.setGravity(Gravity.CENTER);
+        value.setPadding(0, dp(8), 0, dp(8));
+        content.addView(value);
+
+        new AlertDialog.Builder(context)
+                .setTitle("الملخص المالي")
+                .setView(content)
+                .setPositiveButton("عودة", (d, w) -> showMenu())
+                .show();
+    }
+
+    private void addSummaryRow(
+            LinearLayout content,
+            String label,
+            String value,
+            int color
+    ) {
+
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(9), 0, dp(9));
+
+        TextView name = createText(label, 14, TEXT, false);
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView amount = createText(value, 16, color, true);
+        amount.setGravity(Gravity.CENTER);
+
+        row.addView(amount);
+        content.addView(row);
+    }
+
+    private String formatMoney(double value) {
+        return String.format(
+                Locale.getDefault(), "%.2f", value
+        );
+    }
+
+    // =========================================
+    // عناصر التصميم
+    // =========================================
+
+    private TextView createText(
+            String value,
+            int size,
+            int color,
+            boolean bold
+    ) {
+
+        TextView text = new TextView(context);
+
+        text.setText(value);
+        text.setTextSize(size);
+        text.setTextColor(color);
+
+        if (bold) {
+            text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        }
+
+        return text;
+    }
+
+    private TextView createPrimaryButton(String value) {
+
+        TextView button = createText(
+                value, 16, Color.WHITE, true
+        );
+
+        button.setGravity(Gravity.CENTER);
+
+        GradientDrawable bg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{BLUE, DARK_BLUE}
+        );
+
+        bg.setCornerRadius(dp(30));
+        button.setBackground(bg);
+
+        return button;
+    }
+
+    private TextView createOutlineButton(String value) {
+
+        TextView button = createText(
+                value, 19, BLUE, true
+        );
+
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(12), dp(12), dp(12), dp(12));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadius(dp(35));
+        bg.setStroke(dp(2), BLUE);
+
+        button.setBackground(bg);
+
+        return button;
+    }
+
+    private void addGap(LinearLayout row, int width) {
+
+        View gap = new View(context);
+
+        row.addView(gap, new LinearLayout.LayoutParams(
+                dp(width), 1
+        ));
+    }
+
+    private int dp(float value) {
+
+        return (int) (
+                value * context.getResources()
+                        .getDisplayMetrics().density + 0.5f
+        );
+    }
+
+    private void toast(String message) {
+
+        Toast.makeText(
+                context,
+                message,
+                Toast.LENGTH_SHORT
+        ).show();
     }
 }
