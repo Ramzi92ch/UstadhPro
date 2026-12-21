@@ -1262,7 +1262,23 @@ public class GroupManager {
                                         values,
                                         "id=? AND group_id=?",
                                         new String[]{
-                                                String.valueOf(paymentId),
-                                                String.valueOf(groupId)
-                                        }
-     
+                                                                                        String.valueOf(paymentId),
+                                        String.valueOf(groupId)
+                                }
+                        );
+
+                        if (updated > 0) {
+                            toast("تم تعديل الدفعة بنجاح");
+                            showPayments();
+                        } else {
+                            toast("لم يتم تعديل الدفعة");
+                        }
+
+                    } catch (Exception e) {
+                        toast("تحقق من قيمة المبلغ");
+                    }
+
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
