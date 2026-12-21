@@ -1,4 +1,3 @@
-
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
@@ -6,10 +5,17 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
+import java.util.ArrayList;
 import java.util.Locale;
 
 public class ReportsHelper {
@@ -20,7 +26,9 @@ public class ReportsHelper {
     private final int navy = Color.rgb(18, 35, 65);
     private final int blue = Color.rgb(42, 91, 160);
     private final int green = Color.rgb(35, 145, 105);
+    private final int red = Color.rgb(190, 55, 55);
     private final int gold = Color.rgb(218, 180, 95);
+    private final int background = Color.rgb(239, 244, 255);
 
     public ReportsHelper(Context context) {
         this.context = context;
@@ -41,76 +49,119 @@ public class ReportsHelper {
         }
     }
 
-    private double getTotal(
+    private double queryDouble(
             SQLiteDatabase db,
-            String sql) {
+            String sql,
+            String[] args) {
 
-        Cursor cursor = db.rawQuery(sql, null);
-        double result = 0;
-
+        Cursor cursor = db.rawQuery(sql, args);
         try {
-            if (cursor.moveToFirst()) {
-                result = cursor.getDouble(0);
-            }
+            return cursor.moveToFirst() ? cursor.getDouble(0) : 0;
         } finally {
             cursor.close();
         }
-
-        return result;
     }
 
-    private int getCount(
+    private int queryInt(
             SQLiteDatabase db,
-            String table) {
+            String sql,
+            String[] args) {
 
-        Cursor cursor = db.rawQuery(
-                "SELECT COUNT(*) FROM " + table,
-                null
-        );
-
-        int count = 0;
-
+        Cursor cursor = db.rawQuery(sql, args);
         try {
-            if (cursor.moveToFirst()) {
-                count = cursor.getInt(0);
-            }
+            return cursor.moveToFirst() ? cursor.getInt(0) : 0;
         } finally {
             cursor.close();
         }
+    }
 
-        return count;
+    private String[] dateArgs(String schoolId, String from, String to) {
+        ArrayList<String> args = new ArrayList<>();
+        if (schoolId != null) args.add(schoolId);
+        if (from != null && !from.isEmpty()) args.add(from);
+        if (to != null && !to.isEmpty()) args.add(to);
+        return args.toArray(new String[0]);
+    }
+
+    private String dateCondition(String column, String from, String to) {
+        String condition = "";
+        if (from != null && !from.trim().isEmpty()) {
+            condition += " AND " + column + " >= ?";
+        }
+        if (to != null && !to.trim().isEmpty()) {
+            condition += " AND " + column + " <= ?";
+        }
+        return condition;
     }
 
     public FinancialReport getOverallReport() {
+        return getReport(null, null, null);
+    }
+
+    private FinancialReport getReport(
+            String schoolId,
+            String from,
+            String to) {
 
         SQLiteDatabase db = helper.getReadableDatabase();
 
-        double groupDue = getTotal(
+        String groupJoin = " FROM group_sessions gs " +
+                "INNER JOIN groups_table g ON g.id = gs.group_id WHERE 1=1";
+        String individualJoin = " FROM individual_sessions ins " +
+                "INNER JOIN students st ON st.id = ins.student_id WHERE 1=1";
+        String groupPaymentJoin = " FROM group_payments gp " +
+                "INNER JOIN groups_table g ON g.id = gp.group_id WHERE 1=1";
+        String individualPaymentJoin = " FROM individual_payments ip " +
+                "INNER JOIN students st ON st.id = ip.student_id WHERE 1=1";
+
+        String schoolGroup = schoolId == null ? "" : " AND g.school_id = ?";
+        String schoolIndividual = schoolId == null ? "" : " AND st.school_id = ?";
+
+        double groupDue = queryDouble(
                 db,
-                "SELECT IFNULL(SUM(present_count * price_per_student),0) " +
-                "FROM group_sessions"
+                "SELECT COALESCE(SUM(gs.present_count * gs.price_per_student),0)" +
+                        groupJoin + schoolGroup +
+                        dateCondition("gs.session_date", from, to),
+                dateArgs(schoolId, from, to)
         );
 
-        double individualDue = getTotal(
+        double individualDue = queryDouble(
                 db,
-                "SELECT IFNULL(SUM(amount),0) " +
-                "FROM individual_sessions"
+                "SELECT COALESCE(SUM(ins.amount),0)" +
+                        individualJoin + schoolIndividual +
+                        dateCondition("ins.session_date", from, to),
+                dateArgs(schoolId, from, to)
         );
 
-        double groupPaid = getTotal(
+        double groupPaid = queryDouble(
                 db,
-                "SELECT IFNULL(SUM(amount),0) " +
-                "FROM group_payments"
+                "SELECT COALESCE(SUM(gp.amount),0)" +
+                        groupPaymentJoin + schoolGroup +
+                        dateCondition("gp.payment_date", from, to),
+                dateArgs(schoolId, from, to)
         );
 
-        double individualPaid = getTotal(
+        double individualPaid = queryDouble(
                 db,
-                "SELECT IFNULL(SUM(amount),0) " +
-                "FROM individual_payments"
+                "SELECT COALESCE(SUM(ip.amount),0)" +
+                        individualPaymentJoin + schoolIndividual +
+                        dateCondition("ip.payment_date", from, to),
+                dateArgs(schoolId, from, to)
         );
 
-        int groupSessions = getCount(db, "group_sessions");
-        int individualSessions = getCount(db, "individual_sessions");
+        int groupSessions = queryInt(
+                db,
+                "SELECT COUNT(*)" + groupJoin + schoolGroup +
+                        dateCondition("gs.session_date", from, to),
+                dateArgs(schoolId, from, to)
+        );
+
+        int individualSessions = queryInt(
+                db,
+                "SELECT COUNT(*)" + individualJoin + schoolIndividual +
+                        dateCondition("ins.session_date", from, to),
+                dateArgs(schoolId, from, to)
+        );
 
         return new FinancialReport(
                 groupDue + individualDue,
@@ -119,12 +170,33 @@ public class ReportsHelper {
         );
     }
 
+    private int getCount(
+            SQLiteDatabase db,
+            String table,
+            String schoolId) {
+
+        String sql;
+        String[] args;
+
+        if (schoolId == null) {
+            sql = "SELECT COUNT(*) FROM " + table;
+            args = null;
+        } else if ("groups_table".equals(table)) {
+            sql = "SELECT COUNT(*) FROM groups_table WHERE school_id=?";
+            args = new String[]{schoolId};
+        } else if ("students".equals(table)) {
+            sql = "SELECT COUNT(*) FROM students WHERE school_id=?";
+            args = new String[]{schoolId};
+        } else {
+            sql = "SELECT COUNT(*) FROM " + table;
+            args = null;
+        }
+
+        return queryInt(db, sql, args);
+    }
+
     private String money(double amount) {
-        return String.format(
-                Locale.US,
-                "%,.2f دج",
-                amount
-        );
+        return String.format(Locale.US, "%,.2f دج", amount);
     }
 
     private TextView createText(
@@ -138,14 +210,11 @@ public class ReportsHelper {
         view.setTextSize(size);
         view.setTextColor(color);
         view.setGravity(Gravity.RIGHT);
+        view.setPadding(dp(4), dp(3), dp(4), dp(3));
 
         if (bold) {
-            view.setTypeface(
-                    null,
-                    android.graphics.Typeface.BOLD
-            );
+            view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         }
-
         return view;
     }
 
@@ -157,156 +226,229 @@ public class ReportsHelper {
 
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(18, 14, 18, 14);
+        row.setPadding(dp(14), dp(11), dp(14), dp(11));
 
-        row.addView(createText(
-                title,
-                14,
-                Color.GRAY,
-                false
-        ));
+        row.addView(createText(title, 14, Color.GRAY, false));
+        row.addView(createText(value, 19, color, true));
 
-        TextView amount = createText(
-                value,
-                19,
-                color,
-                true
-        );
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(1), Color.rgb(224, 232, 245));
+        row.setBackground(bg);
 
-        row.addView(amount);
-        layout.addView(row);
-
-        ViewDivider divider = new ViewDivider(context);
-        layout.addView(divider);
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(-1, -2);
+        params.setMargins(0, dp(5), 0, dp(5));
+        layout.addView(row, params);
     }
 
-    private class ViewDivider extends android.view.View {
-
-        public ViewDivider(Context context) {
-            super(context);
-            setBackgroundColor(Color.rgb(230, 234, 240));
-
-            setLayoutParams(
-                    new LinearLayout.LayoutParams(
-                            -1,
-                            1
-                    )
-            );
-        }
+    private int dp(float value) {
+        return (int) (value * context.getResources()
+                .getDisplayMetrics().density + 0.5f);
     }
 
     public void showReports() {
+        try {
+            showSchoolPicker();
+        } catch (Exception e) {
+            showError(e);
+        }
+    }
+
+    private void showSchoolPicker() {
+        SQLiteDatabase db = helper.getReadableDatabase();
+
+        ArrayList<String> names = new ArrayList<>();
+        ArrayList<String> ids = new ArrayList<>();
+
+        names.add("جميع المؤسسات");
+        ids.add(null);
+
+        Cursor cursor = db.rawQuery(
+                "SELECT id, name FROM schools ORDER BY name",
+                null
+        );
 
         try {
+            while (cursor.moveToNext()) {
+                ids.add(String.valueOf(cursor.getLong(0)));
+                names.add(cursor.getString(1));
+            }
+        } finally {
+            cursor.close();
+        }
 
-            FinancialReport report = getOverallReport();
+        String[] options = names.toArray(new String[0]);
 
+        new AlertDialog.Builder(context)
+                .setTitle("اختر المؤسسة")
+                .setItems(options, (dialog, which) ->
+                        showDateFilter(ids.get(which), names.get(which)))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void showDateFilter(String schoolId, String schoolName) {
+        LinearLayout form = new LinearLayout(context);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(18), dp(8), dp(18), dp(8));
+
+        TextView hint = createText(
+                "اترك التاريخ فارغاً لعرض كل الفترات.\n" +
+                "استخدم الصيغة: yyyy-MM-dd",
+                13, navy, false);
+        hint.setGravity(Gravity.RIGHT);
+        form.addView(hint);
+
+        EditText from = new EditText(context);
+        from.setSingleLine(true);
+        from.setHint("من تاريخ (مثال 2026-01-01)");
+        form.addView(from);
+
+        EditText to = new EditText(context);
+        to.setSingleLine(true);
+        to.setHint("إلى تاريخ (مثال 2026-12-31)");
+        form.addView(to);
+
+        new AlertDialog.Builder(context)
+                .setTitle("فترة التقرير")
+                .setView(form)
+                .setPositiveButton("عرض التقرير", (dialog, which) -> {
+                    String start = from.getText().toString().trim();
+                    String end = to.getText().toString().trim();
+
+                    if ((!start.isEmpty() && !isValidDate(start)) ||
+                            (!end.isEmpty() && !isValidDate(end))) {
+                        Toast.makeText(context,
+                                "أدخل التاريخ بصيغة yyyy-MM-dd",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    if (!start.isEmpty() && !end.isEmpty() &&
+                            start.compareTo(end) > 0) {
+                        Toast.makeText(context,
+                                "تاريخ البداية يجب أن يسبق تاريخ النهاية",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    showReportResult(schoolId, schoolName, start, end);
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private boolean isValidDate(String value) {
+        if (!value.matches("\\d{4}-\\d{2}-\\d{2}")) return false;
+        try {
+            java.text.SimpleDateFormat format =
+                    new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US);
+            format.setLenient(false);
+            format.parse(value);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void showReportResult(
+            String schoolId,
+            String schoolName,
+            String from,
+            String to) {
+
+        try {
+            FinancialReport report = getReport(schoolId, from, to);
             SQLiteDatabase db = helper.getReadableDatabase();
 
-            int schools = getCount(db, "schools");
-            int groups = getCount(db, "groups_table");
-            int students = getCount(db, "students");
+            int schools = schoolId == null
+                    ? getCount(db, "schools", null) : 1;
+            int groups = getCount(db, "groups_table", schoolId);
+            int students = getCount(db, "students", schoolId);
 
             LinearLayout layout = new LinearLayout(context);
             layout.setOrientation(LinearLayout.VERTICAL);
-            layout.setPadding(18, 15, 18, 15);
+            layout.setPadding(dp(16), dp(14), dp(16), dp(16));
+            layout.setBackgroundColor(background);
 
-            layout.addView(createText(
-                    "UstadhPro",
-                    24,
-                    navy,
-                    true
-            ));
+            TextView heading = createText("UstadhPro", 25, navy, true);
+            heading.setGravity(Gravity.CENTER);
+            layout.addView(heading);
 
             TextView subtitle = createText(
-                    "التقرير المالي والإحصائي الشامل",
-                    14,
-                    Color.GRAY,
-                    false
-            );
-
+                    "التقرير المالي والإحصائي",
+                    15, Color.GRAY, false);
+            subtitle.setGravity(Gravity.CENTER);
             layout.addView(subtitle);
 
-            addReportItem(
-                    layout,
-                    "إجمالي المستحقات",
-                    money(report.totalDue),
-                    blue
-            );
+            addReportItem(layout, "المؤسسة",
+                    schoolId == null ? "جميع المؤسسات" : schoolName, blue);
 
-            addReportItem(
-                    layout,
-                    "إجمالي المدفوعات",
-                    money(report.totalPaid),
-                    green
-            );
+            String period = (from.isEmpty() ? "البداية" : from) +
+                    "  —  " + (to.isEmpty() ? "النهاية" : to);
+            addReportItem(layout, "الفترة", period, navy);
 
-            addReportItem(
-                    layout,
-                    "المبلغ المتبقي",
-                    money(report.remaining),
-                    report.remaining > 0 ? gold : green
-            );
+            addReportItem(layout, "إجمالي المستحقات",
+                    money(report.totalDue), blue);
 
-            addReportItem(
-                    layout,
-                    "عدد الحصص المسجلة",
-                    String.valueOf(report.sessionsCount),
-                    navy
-            );
+            addReportItem(layout, "إجمالي المدفوعات",
+                    money(report.totalPaid), green);
 
-            addReportItem(
-                    layout,
-                    "عدد المؤسسات",
-                    String.valueOf(schools),
-                    blue
-            );
+            int remainingColor = report.remaining > 0
+                    ? red : report.remaining < 0 ? green : navy;
 
-            addReportItem(
-                    layout,
-                    "عدد الأفواج",
-                    String.valueOf(groups),
-                    blue
-            );
+            String remainingTitle = report.remaining > 0
+                    ? "المبلغ المتبقي" :
+                    report.remaining < 0 ? "الدفعات الزائدة" :
+                            "الحساب متوازن";
 
-            addReportItem(
-                    layout,
-                    "عدد التلاميذ",
-                    String.valueOf(students),
-                    blue
-            );
+            addReportItem(layout, remainingTitle,
+                    money(Math.abs(report.remaining)), remainingColor);
+
+            addReportItem(layout, "عدد الحصص المسجلة",
+                    String.valueOf(report.sessionsCount), navy);
+
+            addReportItem(layout, "عدد المؤسسات",
+                    String.valueOf(schools), blue);
+
+            addReportItem(layout, "عدد الأفواج",
+                    String.valueOf(groups), blue);
+
+            addReportItem(layout, "عدد التلاميذ",
+                    String.valueOf(students), blue);
 
             TextView footer = createText(
                     "UstadhPro • نظام إدارة الأستاذ",
-                    11,
-                    Color.GRAY,
-                    false
-            );
-
+                    11, Color.GRAY, false);
             footer.setGravity(Gravity.CENTER);
+            footer.setPadding(0, dp(12), 0, dp(4));
             layout.addView(footer);
 
-            android.widget.ScrollView scroll =
-                    new android.widget.ScrollView(context);
-
+            ScrollView scroll = new ScrollView(context);
             scroll.addView(layout);
 
             new AlertDialog.Builder(context)
                     .setTitle("التقارير والإحصائيات")
                     .setView(scroll)
+                    .setNeutralButton("تقرير آخر",
+                            (dialog, which) -> showSchoolPicker())
                     .setPositiveButton("إغلاق", null)
                     .show();
 
         } catch (Exception e) {
-
-            new AlertDialog.Builder(context)
-                    .setTitle("خطأ في التقارير")
-                    .setMessage(
-                            "تعذر تحميل التقارير:\n" +
-                            e.getMessage()
-                    )
-                    .setPositiveButton("حسناً", null)
-                    .show();
+            showError(e);
         }
+    }
+
+    private void showError(Exception e) {
+        new AlertDialog.Builder(context)
+                .setTitle("خطأ في التقارير")
+                .setMessage("تعذر تحميل التقارير:\n" +
+                        (e.getMessage() == null
+                                ? "خطأ غير معروف" : e.getMessage()))
+                .setPositiveButton("حسناً", null)
+                .show();
     }
 }
