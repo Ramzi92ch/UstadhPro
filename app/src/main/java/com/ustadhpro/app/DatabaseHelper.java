@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "UstadhProPro.db";
-    private static final int DATABASE_VERSION = 2;
+    private static final int DATABASE_VERSION = 3;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -29,6 +29,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "address TEXT," +
                 "phone TEXT," +
                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP)");
+
+        db.execSQL("CREATE TABLE school_levels (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "school_id INTEGER NOT NULL," +
+                "name TEXT NOT NULL," +
+                "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
+                "UNIQUE(school_id, name)," +
+                "FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE CASCADE)");
 
         db.execSQL("CREATE TABLE groups_table (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT," +
@@ -85,12 +93,14 @@ public class DatabaseHelper extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE individual_sessions (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT," +
                 "student_id INTEGER NOT NULL," +
+                "session_number INTEGER NOT NULL," +
                 "session_date TEXT NOT NULL," +
                 "start_time TEXT," +
                 "end_time TEXT," +
                 "amount REAL DEFAULT 0," +
                 "notes TEXT," +
                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
+                "UNIQUE(student_id, session_number)," +
                 "FOREIGN KEY(student_id) REFERENCES students(id) ON DELETE CASCADE)");
 
         db.execSQL("CREATE TABLE individual_payments (" +
@@ -115,12 +125,56 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE students ADD COLUMN session_price REAL DEFAULT 0");
             db.execSQL("ALTER TABLE students ADD COLUMN guardian_phone TEXT");
         }
+
+        if (oldVersion < 3) {
+
+            // إنشاء جدول المستويات الجماعية
+            db.execSQL("CREATE TABLE IF NOT EXISTS school_levels (" +
+                    "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                    "school_id INTEGER NOT NULL," +
+                    "name TEXT NOT NULL," +
+                    "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
+                    "UNIQUE(school_id, name)," +
+                    "FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE CASCADE)");
+
+            // نقل المستويات القديمة دون حذف الأفواج
+            db.execSQL("INSERT OR IGNORE INTO school_levels (school_id, name) " +
+                    "SELECT DISTINCT school_id, level FROM groups_table " +
+                    "WHERE level IS NOT NULL AND TRIM(level) != ''");
+
+            // إضافة رقم الحصة الفردية
+            db.execSQL("ALTER TABLE individual_sessions " +
+                    "ADD COLUMN session_number INTEGER");
+
+            // ترقيم الحصص القديمة لكل تلميذ حسب ترتيب تسجيلها
+            db.execSQL("UPDATE individual_sessions SET session_number = (" +
+                    "SELECT COUNT(*) FROM individual_sessions AS previous " +
+                    "WHERE previous.student_id = individual_sessions.student_id " +
+                    "AND previous.id <= individual_sessions.id)");
+
+            // منع تكرار رقم الحصة للتلميذ نفسه
+            db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS " +
+                    "idx_individual_session_number " +
+                    "ON individual_sessions(student_id, session_number)");
+        }
+
+        createIndexes(db);
     }
 
     private void createIndexes(SQLiteDatabase db) {
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_groups_school ON groups_table(school_id)");
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_students_school ON students(school_id)");
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_group ON group_sessions(group_id)");
-        db.execSQL("CREATE INDEX IF NOT EXISTS idx_individual_student ON individual_sessions(student_id)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_groups_school " +
+                "ON groups_table(school_id)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_students_school " +
+                "ON students(school_id)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_sessions_group " +
+                "ON group_sessions(group_id)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_individual_student " +
+                "ON individual_sessions(student_id)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_individual_payments_student " +
+                "ON individual_payments(student_id)");
     }
 }
