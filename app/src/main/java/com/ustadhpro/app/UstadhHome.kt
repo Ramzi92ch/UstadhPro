@@ -1,25 +1,27 @@
 
 package com.ustadhpro.app
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalLayoutDirection
 
 private val Navy = Color(0xFF101A32)
-private val Blue = Color(0xFF244F91)
+private val Blue = Color(0xFF28599C)
 private val Gold = Color(0xFFD8B66A)
 private val Background = Color(0xFFF2F4F9)
 private val Muted = Color(0xFF8490A5)
@@ -28,7 +30,10 @@ private val Muted = Color(0xFF8490A5)
 fun UstadhHome(
     onGroupsClick: () -> Unit = {},
     onStudentsClick: () -> Unit = {},
-    onFinanceClick: () -> Unit = {}
+    onFinanceClick: () -> Unit = {},
+    onExportClick: () -> Unit = {},
+    onBackupClick: () -> Unit = {},
+    onSecurityClick: () -> Unit = {}
 ) {
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl
@@ -36,14 +41,11 @@ fun UstadhHome(
         Scaffold(
             containerColor = Background,
             bottomBar = {
-                NavigationBar(
-                    containerColor = Navy,
-                    contentColor = Color.White
-                ) {
+                NavigationBar(containerColor = Navy) {
                     NavigationBarItem(
                         selected = true,
                         onClick = {},
-                        icon = { Text("⌂", fontSize = 25.sp) },
+                        icon = { Text("⌂", fontSize = 23.sp) },
                         label = { Text("الرئيسية") },
                         colors = navColors()
                     )
@@ -69,10 +71,10 @@ fun UstadhHome(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
-
                 PremiumHeader()
 
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -92,44 +94,58 @@ fun UstadhHome(
                 Text(
                     "الأقسام الرئيسية",
                     color = Navy,
-                    fontSize = 16.sp,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
                 )
 
                 PremiumCard(
-                    number = "01",
-                    symbol = "▦",
-                    title = "الأفواج الجماعية",
-                    description = "المؤسسات، الأفواج، الحصص والحضور",
-                    onClick = onGroupsClick
+                    "01", "▦", "الأفواج الجماعية",
+                    "المؤسسات، الأفواج، الحصص والحضور",
+                    onGroupsClick
                 )
 
                 PremiumCard(
-                    number = "02",
-                    symbol = "♙",
-                    title = "الدروس الفردية",
-                    description = "التلاميذ، الحصص والمتابعة",
-                    onClick = onStudentsClick
+                    "02", "♙", "الدروس الفردية",
+                    "التلاميذ، الحصص والمتابعة",
+                    onStudentsClick
                 )
 
                 PremiumCard(
-                    number = "03",
-                    symbol = "◆",
-                    title = "الإدارة المالية",
-                    description = "المداخيل، المدفوعات والتقارير",
-                    onClick = onFinanceClick
+                    "03", "◆", "الإدارة المالية",
+                    "المداخيل، المدفوعات والتقارير",
+                    onFinanceClick
                 )
 
-                Spacer(modifier = Modifier.weight(1f))
+                PremiumCard(
+                    "04", "⇩", "تصدير البيانات",
+                    "تصدير بيانات المؤسسات والتلاميذ والحصص",
+                    onExportClick
+                )
+
+                PremiumCard(
+                    "05", "▣", "النسخ الاحتياطي",
+                    "حفظ البيانات واسترجاع النسخ السابقة",
+                    onBackupClick
+                )
+
+                PremiumCard(
+                    "06", "♙", "إعدادات الحماية",
+                    "إدارة رمز الدخول وحماية التطبيق",
+                    onSecurityClick
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    "USTADHPRO  •  SMART EDUCATION MANAGEMENT",
+                    "USTADHPRO • SMART EDUCATION MANAGEMENT",
                     modifier = Modifier.fillMaxWidth(),
                     color = Muted,
                     fontSize = 9.sp,
                     textAlign = TextAlign.Center,
                     letterSpacing = 1.sp
                 )
+
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
     }
@@ -152,7 +168,7 @@ private fun PremiumHeader() {
             .fillMaxWidth()
             .background(
                 Brush.linearGradient(
-                    colors = listOf(
+                    listOf(
                         Color(0xFF101A32),
                         Color(0xFF183B70),
                         Color(0xFF28599C)
@@ -162,15 +178,12 @@ private fun PremiumHeader() {
             )
             .padding(22.dp)
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 "مساحة الأستاذ",
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = 13.sp
             )
-
             Text(
                 "UstadhPro",
                 color = Gold,
@@ -178,15 +191,11 @@ private fun PremiumHeader() {
                 fontWeight = FontWeight.ExtraBold,
                 letterSpacing = 1.sp
             )
-
             Text(
                 "إدارة ذكية . تنظيم أفضل . نجاح مستمر",
                 color = Color.White,
                 fontSize = 12.sp
             )
-
-            Spacer(modifier = Modifier.height(5.dp))
-
             Box(
                 modifier = Modifier
                     .background(
@@ -233,9 +242,7 @@ private fun PremiumCard(
                 modifier = Modifier
                     .size(58.dp)
                     .background(
-                        Brush.linearGradient(
-                            listOf(Navy, Blue)
-                        ),
+                        Brush.linearGradient(listOf(Navy, Blue)),
                         RoundedCornerShape(18.dp)
                     ),
                 contentAlignment = Alignment.Center
@@ -274,11 +281,7 @@ private fun PremiumCard(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Text(
-                    "‹",
-                    color = Blue,
-                    fontSize = 27.sp
-                )
+                Text("‹", color = Blue, fontSize = 27.sp)
             }
         }
     }
