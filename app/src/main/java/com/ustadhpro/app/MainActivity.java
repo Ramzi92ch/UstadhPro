@@ -170,12 +170,7 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout brandColumn = new LinearLayout(this);
         brandColumn.setOrientation(LinearLayout.VERTICAL);
 
-        TextView brand = text(
-                "UstadhPro",
-                27,
-                gold,
-                true
-        );
+        TextView brand = text("UstadhPro", 27, gold, true);
 
         TextView brandSubtitle = text(
                 "EDUCATIONAL MANAGEMENT",
@@ -190,12 +185,7 @@ public class MainActivity extends AppCompatActivity {
 
         View spacer = new View(this);
 
-        TextView badge = text(
-                "PRO",
-                12,
-                navy,
-                true
-        );
+        TextView badge = text("PRO", 12, navy, true);
         badge.setGravity(Gravity.CENTER);
         badge.setBackground(shape(gold, 20));
         badge.setPadding(dp(13), dp(7), dp(13), dp(7));
@@ -290,30 +280,14 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
 
-        TextView title = text(
-                titleValue,
-                17,
-                navy,
-                true
-        );
-
-        TextView subtitle = text(
-                subtitleValue,
-                11,
-                Color.GRAY,
-                false
-        );
+        TextView title = text(titleValue, 17, navy, true);
+        TextView subtitle = text(subtitleValue, 11, Color.GRAY, false);
 
         titles.addView(title);
         addSpace(titles, 4);
         titles.addView(subtitle);
 
-        TextView numberView = text(
-                number,
-                12,
-                gold,
-                true
-        );
+        TextView numberView = text(number, 12, gold, true);
         numberView.setGravity(Gravity.CENTER);
         numberView.setBackground(shape(navy, 10));
         numberView.setPadding(dp(11), dp(8), dp(11), dp(8));
@@ -348,13 +322,7 @@ public class MainActivity extends AppCompatActivity {
         card.setBackground(shape(white, 17));
         card.setElevation(dp(2));
 
-        TextView symbol = text(
-                icon,
-                25,
-                accent,
-                true
-        );
-
+        TextView symbol = text(icon, 25, accent, true);
         symbol.setGravity(Gravity.CENTER);
         symbol.setBackground(shape(
                 Color.rgb(241, 244, 250),
@@ -370,19 +338,8 @@ public class MainActivity extends AppCompatActivity {
         details.setOrientation(LinearLayout.VERTICAL);
         details.setPadding(dp(13), 0, dp(8), 0);
 
-        TextView name = text(
-                title,
-                15,
-                navy,
-                true
-        );
-
-        TextView info = text(
-                description,
-                11,
-                Color.GRAY,
-                false
-        );
+        TextView name = text(title, 15, navy, true);
+        TextView info = text(description, 11, Color.GRAY, false);
 
         details.addView(name);
         addSpace(details, 6);
@@ -393,12 +350,7 @@ public class MainActivity extends AppCompatActivity {
                 new LinearLayout.LayoutParams(0, -2, 1)
         );
 
-        TextView arrow = text(
-                "‹",
-                26,
-                gold,
-                true
-        );
+        TextView arrow = text("‹", 26, gold, true);
         arrow.setGravity(Gravity.CENTER);
 
         card.addView(
@@ -477,20 +429,10 @@ public class MainActivity extends AppCompatActivity {
 
         int color = selected ? blue : Color.GRAY;
 
-        TextView iconView = text(
-                icon,
-                22,
-                color,
-                true
-        );
+        TextView iconView = text(icon, 22, color, true);
         iconView.setGravity(Gravity.CENTER);
 
-        TextView labelView = text(
-                label,
-                10,
-                color,
-                selected
-        );
+        TextView labelView = text(label, 10, color, selected);
         labelView.setGravity(Gravity.CENTER);
 
         item.addView(iconView);
@@ -527,12 +469,7 @@ public class MainActivity extends AppCompatActivity {
         footer.setOrientation(LinearLayout.VERTICAL);
         footer.setGravity(Gravity.CENTER);
 
-        TextView brand = text(
-                "UstadhPro",
-                16,
-                navy,
-                true
-        );
+        TextView brand = text("UstadhPro", 16, navy, true);
         brand.setGravity(Gravity.CENTER);
 
         TextView slogan = text(
@@ -587,35 +524,27 @@ public class MainActivity extends AppCompatActivity {
                 .setItems(options, (dialog, which) -> {
 
                     switch (which) {
-
                         case 0:
                             exportHelper.exportAll();
                             break;
-
                         case 1:
                             exportHelper.exportSchools();
                             break;
-
                         case 2:
                             exportHelper.exportGroups();
                             break;
-
                         case 3:
                             exportHelper.exportStudents();
                             break;
-
                         case 4:
                             exportHelper.exportGroupSessions();
                             break;
-
                         case 5:
                             exportHelper.exportGroupPayments();
                             break;
-
                         case 6:
                             exportHelper.exportIndividualSessions();
                             break;
-
                         case 7:
                             exportHelper.exportIndividualPayments();
                             break;
@@ -674,7 +603,77 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // =====================================
-    // إعدادات الحماية
+    // صفحة الإعدادات الجديدة
+    // =====================================
+
+    private void showSettings() {
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        layout.setPadding(dp(20), dp(25), dp(20), dp(20));
+        layout.setBackgroundColor(background);
+
+        TextView title = text(
+                "الإعدادات",
+                25,
+                navy,
+                true
+        );
+
+        TextView subtitle = text(
+                "إدارة إعدادات التطبيق وحمايته",
+                13,
+                Color.GRAY,
+                false
+        );
+
+        layout.addView(title);
+        addSpace(layout, 8);
+        layout.addView(subtitle);
+        addSpace(layout, 25);
+
+        addDashboardCard(
+                layout,
+                "الحماية وقفل PIN",
+                "إعداد وتغيير رمز الدخول",
+                "🔒",
+                blue,
+                v -> showSecurity()
+        );
+
+        addDashboardCard(
+                layout,
+                "النسخ الاحتياطي",
+                "حفظ البيانات واسترجاعها",
+                "💾",
+                green,
+                v -> showBackupOptions()
+        );
+
+        addDashboardCard(
+                layout,
+                "تصدير البيانات",
+                "تصدير بيانات التطبيق",
+                "📤",
+                purple,
+                v -> showExportOptions()
+        );
+
+        addSpace(layout, 20);
+
+        layout.addView(actionButton(
+                "العودة إلى الرئيسية",
+                navy,
+                white,
+                v -> showDashboard()
+        ));
+
+        setContentView(layout);
+    }
+
+    // =====================================
+    // إعدادات الحماية وقفل PIN
     // =====================================
 
     private void showSecurity() {
@@ -801,7 +800,6 @@ public class MainActivity extends AppCompatActivity {
                 data
         );
     }
-
     // =====================================
     // زر الرجوع
     // =====================================
