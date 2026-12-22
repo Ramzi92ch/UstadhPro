@@ -1282,6 +1282,60 @@ public class IndividualManager {
 
         page("نتيجة الحوصلة", l, this::showSummary);
     }
+    // حفظ موضوع الحصة والملاحظات وحالة الدفع
+private String pack(String topic, String notes, boolean paid) {
+    try {
+        String data = (topic == null ? "" : topic)
+                + "\n" + (notes == null ? "" : notes)
+                + "\n" + (paid ? "1" : "0");
+
+        return "[[USTADHPRO_SESSION_V1]]"
+                + android.util.Base64.encodeToString(
+                data.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                android.util.Base64.NO_WRAP);
+
+    } catch (Exception e) {
+        return (notes == null ? "" : notes);
+    }
+}
+
+// قراءة بيانات الحصة
+private String[] unpack(String value) {
+    String[] result = {"", "", "0"};
+
+    if (value == null || value.isEmpty()) {
+        return result;
+    }
+
+    String marker = "[[USTADHPRO_SESSION_V1]]";
+
+    if (!value.startsWith(marker)) {
+        result[1] = value;
+        return result;
+    }
+
+    try {
+        String encoded = value.substring(marker.length());
+
+        String data = new String(
+                android.util.Base64.decode(
+                        encoded,
+                        android.util.Base64.DEFAULT),
+                java.nio.charset.StandardCharsets.UTF_8
+        );
+
+        String[] parts = data.split("\n", -1);
+
+        if (parts.length > 0) result[0] = parts[0];
+        if (parts.length > 1) result[1] = parts[1];
+        if (parts.length > 2) result[2] = parts[2];
+
+    } catch (Exception e) {
+        result[1] = value;
+    }
+
+    return result;
+}
 }
 
     
