@@ -3,6 +3,7 @@ package com.ustadhpro.app
 
 import android.content.Context
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.setContent
 
 object UstadhHomeBridge {
 
