@@ -2,10 +2,12 @@
 package com.ustadhpro.app
 
 import android.content.Context
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -15,25 +17,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val Navy = Color(0xFF071A42)
-private val DeepBlue = Color(0xFF092D68)
-private val RoyalBlue = Color(0xFF1761B5)
-private val Gold = Color(0xFFFFD36B)
-private val Background = Color(0xFFF0F3FA)
-private val Ink = Color(0xFF10264D)
-private val Muted = Color(0xFF63728D)
+private val Navy = Color(0xFF07152F)
+private val DeepBlue = Color(0xFF102C59)
+private val RoyalBlue = Color(0xFF2466C5)
+private val Gold = Color(0xFFE8B94F)
+private val LightGold = Color(0xFFFFE7A8)
+private val Background = Color(0xFFF4F6FB)
+private val Ink = Color(0xFF182B4B)
+private val Muted = Color(0xFF7B879B)
 
 private data class HomeStats(
     val schools: Int = 0,
@@ -82,7 +83,6 @@ fun UstadhHome(
 
     var searchOpen by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
-
     var refreshStats by remember { mutableIntStateOf(0) }
 
     val stats by produceState(
@@ -102,7 +102,7 @@ fun UstadhHome(
             bottomBar = {
                 NavigationBar(
                     containerColor = Navy,
-                    tonalElevation = 8.dp
+                    tonalElevation = 10.dp
                 ) {
                     NavigationBarItem(
                         selected = !searchOpen,
@@ -111,42 +111,30 @@ fun UstadhHome(
                             refreshStats++
                         },
                         icon = {
-                            Image(
-                                painterResource(R.drawable.nav_home),
-                                contentDescription = null,
-                                modifier = Modifier.size(23.dp)
-                            )
+                            Text("⌂", fontSize = 25.sp)
                         },
                         label = { Text("الرئيسية") },
-                        colors = navColors()
+                        colors = homeNavColors()
                     )
 
                     NavigationBarItem(
                         selected = searchOpen,
                         onClick = { searchOpen = true },
                         icon = {
-                            Image(
-                                painterResource(R.drawable.nav_search),
-                                contentDescription = null,
-                                modifier = Modifier.size(23.dp)
-                            )
+                            Text("⌕", fontSize = 27.sp)
                         },
                         label = { Text("البحث") },
-                        colors = navColors()
+                        colors = homeNavColors()
                     )
 
                     NavigationBarItem(
                         selected = false,
                         onClick = onSecurityClick,
                         icon = {
-                            Image(
-                                painterResource(R.drawable.nav_settings),
-                                contentDescription = null,
-                                modifier = Modifier.size(23.dp)
-                            )
+                            Text("⚙", fontSize = 22.sp)
                         },
                         label = { Text("الإعدادات") },
-                        colors = navColors()
+                        colors = homeNavColors()
                     )
                 }
             }
@@ -157,8 +145,8 @@ fun UstadhHome(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 15.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(15.dp)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(17.dp)
             ) {
 
                 HomeHeader()
@@ -167,8 +155,8 @@ fun UstadhHome(
                     Text(
                         "البحث",
                         color = Navy,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
 
                     OutlinedTextField(
@@ -179,7 +167,7 @@ fun UstadhHome(
                             Text("اسم المؤسسة أو التلميذ...")
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(18.dp)
+                        shape = RoundedCornerShape(16.dp)
                     )
 
                     Text(
@@ -189,52 +177,83 @@ fun UstadhHome(
                     )
                 } else {
 
-                    Text(
-                        "لوحة التحكم",
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        color = Navy,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                "لوحة التحكم",
+                                color = Navy,
+                                fontSize = 23.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                "نظرة عامة على نشاطك التعليمي",
+                                color = Muted,
+                                fontSize = 12.sp
+                            )
+                        }
 
-                    Text(
-                        "نظرة عامة على نشاطك التعليمي",
-                        modifier = Modifier.fillMaxWidth(),
-                        color = Muted,
-                        fontSize = 13.sp
-                    )
+                        Box(
+                            modifier = Modifier
+                                .size(43.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .border(1.dp, LightGold, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "✦",
+                                color = Gold,
+                                fontSize = 23.sp
+                            )
+                        }
+                    }
 
                     StatsGrid(stats)
 
-                    Text(
-                        "إدارة التطبيق",
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        color = Navy,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "الأقسام الرئيسية",
+                            color = Navy,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "إدارة التطبيق",
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
+                    }
 
                     SectionCard(
                         number = "01",
+                        symbol = "▦",
                         title = "إدارة المؤسسات",
                         description = "المؤسسات والأفواج والتلاميذ",
-                        image = R.drawable.section_institutions,
                         onClick = onGroupsClick
                     )
 
                     SectionCard(
                         number = "02",
+                        symbol = "◇",
                         title = "الإدارة المالية",
                         description = "متابعة المداخيل والمدفوعات",
-                        image = R.drawable.section_finance,
                         onClick = onFinanceClick
                     )
 
                     SectionCard(
                         number = "03",
+                        symbol = "♙",
                         title = "الحماية",
                         description = "إعدادات الأمان وحماية التطبيق",
-                        image = R.drawable.section_security,
                         onClick = onSecurityClick
                     )
 
@@ -242,7 +261,7 @@ fun UstadhHome(
                 }
 
                 Text(
-                    "USTADHPRO • SMART EDUCATION MANAGEMENT",
+                    "USTADHPRO  •  SMART EDUCATION MANAGEMENT",
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
@@ -256,7 +275,7 @@ fun UstadhHome(
 }
 
 @Composable
-private fun navColors() =
+private fun homeNavColors() =
     NavigationBarItemDefaults.colors(
         selectedIconColor = Gold,
         selectedTextColor = Gold,
@@ -272,32 +291,55 @@ private fun HomeHeader() {
             .fillMaxWidth()
             .clip(RoundedCornerShape(25.dp))
             .background(
-                Brush.verticalGradient(
+                Brush.linearGradient(
                     listOf(Navy, DeepBlue, RoyalBlue)
                 )
             )
-            .padding(16.dp),
+            .border(
+                1.dp,
+                Gold.copy(alpha = 0.55f),
+                RoundedCornerShape(25.dp)
+            )
+            .padding(vertical = 25.dp, horizontal = 18.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Image(
-                painter = painterResource(R.drawable.ustadhpro_logo),
-                contentDescription = "UstadhPro",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(105.dp),
-                contentScale = ContentScale.Fit
+            Text(
+                "USTADHPRO",
+                color = Color.White,
+                fontSize = 29.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 3.sp
             )
 
             Spacer(Modifier.height(8.dp))
 
+            Box(
+                modifier = Modifier
+                    .width(75.dp)
+                    .height(2.dp)
+                    .background(Gold, CircleShape)
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                "SMART EDUCATION MANAGEMENT",
+                color = LightGold,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            )
+
+            Spacer(Modifier.height(9.dp))
+
             Text(
                 "إدارة ذكية • تنظيم أفضل • نجاح مستمر",
-                color = Gold,
+                color = Color.White,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.SemiBold
             )
         }
     }
@@ -306,38 +348,42 @@ private fun HomeHeader() {
 @Composable
 private fun StatsGrid(stats: HomeStats) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             StatCard(
                 "المؤسسات",
                 stats.schools,
-                "🏫",
+                "▦",
+                RoyalBlue,
                 Modifier.weight(1f)
             )
             StatCard(
                 "الأفواج",
                 stats.groups,
-                "👥",
+                "♧",
+                Color(0xFF269B83),
                 Modifier.weight(1f)
             )
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             StatCard(
                 "التلاميذ",
                 stats.students,
-                "🎓",
+                "♙",
+                Color(0xFF8057C8),
                 Modifier.weight(1f)
             )
             StatCard(
                 "الحصص",
                 stats.lessons,
-                "📚",
+                "◷",
+                Color(0xFFD49B32),
                 Modifier.weight(1f)
             )
         }
@@ -349,6 +395,7 @@ private fun StatCard(
     title: String,
     value: Int,
     symbol: String,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -357,7 +404,9 @@ private fun StatCard(
         colors = CardDefaults.cardColors(
             containerColor = Color.White
         ),
-        elevation = CardDefaults.cardElevation(3.dp)
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 3.dp
+        )
     ) {
         Column(
             modifier = Modifier
@@ -365,7 +414,20 @@ private fun StatCard(
                 .padding(13.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(symbol, fontSize = 25.sp)
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(accent.copy(alpha = 0.11f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    symbol,
+                    color = accent,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
 
             Spacer(Modifier.height(7.dp))
 
@@ -389,99 +451,88 @@ private fun StatCard(
 @Composable
 private fun SectionCard(
     number: String,
+    symbol: String,
     title: String,
     description: String,
-    image: Int,
     onClick: () -> Unit
 ) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(23.dp),
+        shape = RoundedCornerShape(21.dp),
         colors = CardDefaults.cardColors(
             containerColor = Color.White
         ),
-        elevation = CardDefaults.cardElevation(5.dp)
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 4.dp
+        )
     ) {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.verticalGradient(
-                        listOf(Color.White, Color(0xFFF1F5FC))
+                    Brush.horizontalGradient(
+                        listOf(Color.White, Color(0xFFF3F6FC))
                     )
                 )
-                .padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(15.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    number,
-                    color = Gold,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Navy, RoyalBlue)
-                            )
+            Box(
+                modifier = Modifier
+                    .size(59.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Navy, RoyalBlue)
                         )
-                        .padding(horizontal = 13.dp, vertical = 6.dp)
-                )
-
-                Text(
-                    title,
-                    color = Navy,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-
-                Text("✦", color = Gold, fontSize = 22.sp)
-            }
-
-            Spacer(Modifier.height(10.dp))
-
-            Image(
-                painter = painterResource(image),
-                contentDescription = title,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(155.dp)
-                    .clip(RoundedCornerShape(17.dp)),
-                contentScale = ContentScale.Fit
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                description,
-                color = Ink,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            Button(
-                onClick = onClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(45.dp),
-                shape = RoundedCornerShape(15.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Navy
-                )
+                    ),
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    "دخول إلى القسم  ‹",
+                    symbol,
+                    color = LightGold,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
+
+            Spacer(Modifier.width(13.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    title,
+                    color = Navy,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    description,
+                    color = Muted,
+                    fontSize = 11.sp
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    "دخول إلى القسم  ‹",
+                    color = RoyalBlue,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Text(
+                number,
+                color = Gold,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
         }
     }
 }
@@ -497,13 +548,13 @@ private fun SuccessBanner() {
                     listOf(Navy, RoyalBlue)
                 )
             )
-            .padding(15.dp),
+            .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
         Text(
             "✦  UstadhPro",
-            color = Gold,
+            color = LightGold,
             fontSize = 17.sp,
             fontWeight = FontWeight.ExtraBold
         )
