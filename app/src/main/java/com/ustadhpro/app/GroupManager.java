@@ -1,4 +1,3 @@
-
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
@@ -100,7 +99,6 @@ public class GroupManager {
         page.setPadding(dp(16), dp(12), dp(16), dp(20));
         page.setBackgroundColor(BACKGROUND);
 
-        // رأس الصفحة
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(8), dp(10), dp(8), dp(10));
@@ -179,7 +177,6 @@ public class GroupManager {
         infoParams.setMargins(0, dp(16), 0, dp(15));
         page.addView(info, infoParams);
 
-        // إحصائيات الفوج
         addStatistics(page);
 
         // إدارة الحصص والملخص المالي
@@ -214,12 +211,15 @@ public class GroupManager {
         closeParams.gravity = Gravity.CENTER;
         page.addView(close, closeParams);
 
+        // الرجوع يغلق الشاشة فقط ولا يحذف أي بيانات
         close.setOnClickListener(v -> menuDialog.dismiss());
 
         scroll.addView(page);
         root.addView(scroll);
 
         menuDialog.setContentView(root);
+        menuDialog.setCancelable(true);
+
         menuDialog.show();
 
         Window window = menuDialog.getWindow();
@@ -410,7 +410,9 @@ public class GroupManager {
                         showSessions();
                     }
                 })
-                .setNegativeButton("عودة", (d, w) -> showMenu())
+                .setNegativeButton("عودة", (d, w) -> {
+                    // إغلاق القائمة فقط
+                })
                 .show();
     }
 
@@ -657,11 +659,10 @@ public class GroupManager {
 
                                 db.setTransactionSuccessful();
 
+                                dialog.dismiss();
+
                                 toast("تم تسجيل الحصة رقم " +
                                         number + " بنجاح");
-
-                                dialog.dismiss();
-                                showMenu();
 
                             } finally {
                                 db.endTransaction();
@@ -722,7 +723,7 @@ public class GroupManager {
         content.setBackgroundColor(BACKGROUND);
 
         TextView subtitle = createText(
-                "اضغط على الحصة لعرض تفاصيلها",
+                "اضغط على الحصة لعرض تفاصيلها وتعديلها",
                 14, TEXT, false
         );
         subtitle.setGravity(Gravity.CENTER);
@@ -883,8 +884,9 @@ public class GroupManager {
         new AlertDialog.Builder(context)
                 .setTitle("سجل حصص " + groupName)
                 .setView(scroll)
-                .setPositiveButton("عودة",
-                        (d, w) -> showSessionsMenu())
+                .setPositiveButton("عودة", (d, w) -> {
+                    // العودة تغلق سجل الحصص فقط
+                })
                 .show();
     }
 
@@ -920,7 +922,6 @@ public class GroupManager {
 
         cursor.close();
 
-        int total = present + absent;
         double income = present * price;
 
         String details =
@@ -928,30 +929,220 @@ public class GroupManager {
                 "\nالتاريخ: " + date +
                 "\nالحاضرون: " + present +
                 "\nالغائبون: " + absent +
-                "\nإجمالي التلاميذ: " + total +
+                "\nإجمالي التلاميذ: " + (present + absent) +
                 "\nسعر التلميذ: " + formatMoney(price) + " دج" +
                 "\nمداخيل الحصة: " + formatMoney(income) + " دج";
 
         new AlertDialog.Builder(context)
                 .setTitle("تفاصيل الحصة")
                 .setMessage(details)
-                .setPositiveButton("حذف الحصة",
+                .setPositiveButton("تعديل الحصة",
+                        (dialog, which) ->
+                                showEditSession(sessionId))
+                .setNegativeButton("حذف الحصة",
                         (dialog, which) ->
                                 confirmDeleteSession(sessionId))
-                .setNegativeButton("عودة", null)
+                .setNeutralButton("إغلاق", null)
                 .show();
     }
 
     // =========================================
-    // حذف حصة
+    // تعديل الحصة
+    // =========================================
+
+    private void showEditSession(long sessionId) {
+
+        SQLiteDatabase db = databaseHelper.getReadableDatabase();
+
+        Cursor cursor = db.rawQuery(
+                "SELECT session_date, present_count, absent_count, " +
+                        "price_per_student " +
+                        "FROM group_sessions WHERE id=? AND group_id=?",
+                new String[]{
+                        String.valueOf(sessionId),
+                        String.valueOf(groupId)
+                }
+        );
+
+        if (!cursor.moveToFirst()) {
+            cursor.close();
+            toast("الحصة غير موجودة");
+            return;
+        }
+
+        String oldDate = cursor.getString(0);
+        int oldPresent = cursor.getInt(1);
+        int oldAbsent = cursor.getInt(2);
+        double oldPrice = cursor.getDouble(3);
+
+        cursor.close();
+
+        LinearLayout form = createForm();
+
+        EditText date = createInput("تاريخ الحصة yyyy-MM-dd");
+        EditText present = createNumberInput("عدد الحاضرين", false);
+        EditText absent = createNumberInput("عدد الغائبين", false);
+        EditText price = createNumberInput("سعر التلميذ الواحد", true);
+
+        date.setText(oldDate);
+        present.setText(String.valueOf(oldPresent));
+        absent.setText(String.valueOf(oldAbsent));
+        price.setText(String.valueOf(oldPrice));
+
+        TextView totalStudents = createText(
+                "إجمالي التلاميذ: " + (oldPresent + oldAbsent),
+                16, BLUE, true
+        );
+        totalStudents.setGravity(Gravity.CENTER);
+
+        TextView preview = createText(
+                "مداخيل الحصة: " +
+                        formatMoney(oldPresent * oldPrice) + " دج",
+                17, GREEN, true
+        );
+        preview.setGravity(Gravity.CENTER);
+        preview.setPadding(0, dp(12), 0, dp(8));
+
+        TextWatcher watcher = new TextWatcher() {
+            @Override
+            public void beforeTextChanged(
+                    CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(
+                    CharSequence s, int start, int before, int count) {
+
+                int p = parseInt(present.getText().toString());
+                int a = parseInt(absent.getText().toString());
+                double pr = parseDouble(price.getText().toString());
+
+                totalStudents.setText(
+                        "إجمالي التلاميذ: " + (p + a)
+                );
+
+                preview.setText(
+                        "مداخيل الحصة: " +
+                                formatMoney(p * pr) + " دج"
+                );
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+            }
+        };
+
+        present.addTextChangedListener(watcher);
+        absent.addTextChangedListener(watcher);
+        price.addTextChangedListener(watcher);
+
+        form.addView(date);
+        form.addView(present);
+        form.addView(absent);
+        form.addView(price);
+        form.addView(totalStudents);
+        form.addView(preview);
+
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setTitle("تعديل بيانات الحصة")
+                .setView(form)
+                .setPositiveButton("حفظ التعديلات", null)
+                .setNegativeButton("إلغاء", null)
+                .create();
+
+        dialog.setOnShowListener(d -> {
+
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(v -> {
+
+                        String dateValue =
+                                date.getText().toString().trim();
+
+                        String pText =
+                                present.getText().toString().trim();
+
+                        String aText =
+                                absent.getText().toString().trim();
+
+                        String priceText =
+                                price.getText().toString().trim();
+
+                        if (!isValidDate(dateValue)) {
+                            toast("تحقق من تاريخ الحصة");
+                            return;
+                        }
+
+                        if (pText.isEmpty() ||
+                                aText.isEmpty() ||
+                                priceText.isEmpty()) {
+
+                            toast("جميع الحقول مطلوبة");
+                            return;
+                        }
+
+                        try {
+
+                            int p = Integer.parseInt(pText);
+                            int a = Integer.parseInt(aText);
+                            double pr = Double.parseDouble(priceText);
+
+                            if (p < 0 || a < 0 || pr < 0) {
+                                toast("لا يمكن إدخال قيم سالبة");
+                                return;
+                            }
+
+                            ContentValues values = new ContentValues();
+                            values.put("session_date", dateValue);
+                            values.put("present_count", p);
+                            values.put("absent_count", a);
+                            values.put("price_per_student", pr);
+
+                            int updated = databaseHelper
+                                    .getWritableDatabase()
+                                    .update(
+                                            "group_sessions",
+                                            values,
+                                            "id=? AND group_id=?",
+                                            new String[]{
+                                                    String.valueOf(sessionId),
+                                                    String.valueOf(groupId)
+                                            }
+                                    );
+
+                            if (updated > 0) {
+
+                                dialog.dismiss();
+                                toast("تم تعديل الحصة بنجاح");
+                                showSessions();
+
+                            } else {
+                                toast("تعذر تعديل الحصة");
+                            }
+
+                        } catch (NumberFormatException e) {
+                            toast("تحقق من الأعداد والسعر");
+                        } catch (Exception e) {
+                            toast("حدث خطأ أثناء تعديل الحصة");
+                        }
+                    });
+        });
+
+        dialog.show();
+    }
+
+    // =========================================
+    // حذف الحصة
     // =========================================
 
     private void confirmDeleteSession(long sessionId) {
 
         new AlertDialog.Builder(context)
                 .setTitle("تأكيد حذف الحصة")
-                .setMessage("هل تريد حذف هذه الحصة نهائياً؟")
-                .setPositiveButton("حذف", (dialog, which) -> {
+                .setMessage(
+                        "هل تريد حذف هذه الحصة نهائياً؟\n" +
+                        "لن يمكن استرجاع بياناتها بعد الحذف."
+                )
+                .setPositiveButton("حذف نهائياً", (dialog, which) -> {
 
                     int deleted = databaseHelper
                             .getWritableDatabase()
@@ -964,11 +1155,12 @@ public class GroupManager {
                                     }
                             );
 
-                    toast(deleted > 0
-                            ? "تم حذف الحصة"
-                            : "تعذر حذف الحصة");
-
-                    showSessions();
+                    if (deleted > 0) {
+                        toast("تم حذف الحصة");
+                        showSessions();
+                    } else {
+                        toast("تعذر حذف الحصة");
+                    }
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
@@ -1001,8 +1193,7 @@ public class GroupManager {
                 .setMessage("حدد الفترة التي تريد حساب مداخيلها")
                 .setView(form)
                 .setPositiveButton("عرض الملخص", null)
-                .setNegativeButton("عودة",
-                        (d, w) -> showMenu())
+                .setNegativeButton("عودة", null)
                 .create();
 
         dialog.setOnShowListener(d ->
@@ -1208,7 +1399,7 @@ public class GroupManager {
         new AlertDialog.Builder(context)
                 .setTitle("نتيجة الملخص المالي")
                 .setView(scroll)
-                .setPositiveButton("عودة", (d, w) -> showMenu())
+                .setPositiveButton("عودة", null)
                 .show();
     }
 
