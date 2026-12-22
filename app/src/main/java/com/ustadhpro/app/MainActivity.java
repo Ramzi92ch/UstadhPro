@@ -1,3 +1,4 @@
+
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
@@ -128,137 +129,29 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // =====================================
-    // الواجهة الرئيسية Premium
+    // الواجهة الرئيسية Compose Premium
     // =====================================
 
     private void showDashboard() {
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        root.setBackgroundColor(background);
-
-        root.addView(createHeader());
-
-        dashboardScroll = new ScrollView(this);
-        dashboardScroll.setFillViewport(false);
-        dashboardScroll.setClipToPadding(false);
-
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        content.setPadding(dp(17), dp(18), dp(17), dp(25));
-
-        // بطاقة الترحيب
-        content.addView(createWelcomeCard());
-        addSpace(content, 22);
-
-        // قسم التعليم
-        educationSection = createSectionHeader(
-                "إدارة التعليم",
-                "كل ما يتعلق بمؤسساتك وتلاميذك",
-                "01"
-        );
-        content.addView(educationSection);
-        addSpace(content, 10);
-
-        addDashboardCard(
-                content,
-                "المؤسسات والمستويات",
-                "إدارة المؤسسات والأقسام التعليمية",
-                "🏫",
-                blue,
-                v -> new SchoolManager(this).showSchools()
+        View composeHome = UstadhHomeBridge.create(
+                this,
+                () -> new SchoolManager(this).showSchools(),
+                () -> showSchoolsForIndividual(),
+                () -> new ReportsHelper(this).showReports(),
+                () -> showExportOptions(),
+                () -> showBackupOptions(),
+                () -> showSecurity()
         );
 
-        addDashboardCard(
-                content,
-                "التلاميذ والحصص الفردية",
-                "قائمة التلاميذ ومتابعة الحصص",
-                "👨‍🎓",
-                purple,
-                v -> showSchoolsForIndividual()
-        );
+        getWindow().setStatusBarColor(navy);
+        getWindow().setNavigationBarColor(navy);
 
-        addSpace(content, 15);
-
-        // قسم المالية
-        financeSection = createSectionHeader(
-                "الإدارة المالية",
-                "التقارير والتصدير ومتابعة النشاط",
-                "02"
-        );
-        content.addView(financeSection);
-        addSpace(content, 10);
-
-        addDashboardCard(
-                content,
-                "التقارير والإحصائيات",
-                "متابعة النشاط والمداخيل والمدفوعات",
-                "📊",
-                green,
-                v -> new ReportsHelper(this).showReports()
-        );
-
-        addDashboardCard(
-                content,
-                "تصدير البيانات",
-                "حفظ بياناتك في ملفات CSV",
-                "📁",
-                blue,
-                v -> showExportOptions()
-        );
-
-        addSpace(content, 15);
-
-        // قسم الحماية
-        securitySection = createSectionHeader(
-                "الحماية والنسخ الاحتياطي",
-                "حافظ على بياناتك وإعداداتك",
-                "03"
-        );
-        content.addView(securitySection);
-        addSpace(content, 10);
-
-        addDashboardCard(
-                content,
-                "النسخ الاحتياطي",
-                "حفظ البيانات واسترجاع نسخة سابقة",
-                "💾",
-                navy,
-                v -> showBackupOptions()
-        );
-
-        addDashboardCard(
-                content,
-                "إعدادات الحماية",
-                "إنشاء أو تغيير رمز الدخول",
-                "🔐",
-                gold,
-                v -> showSecurity()
-        );
-
-        addSpace(content, 22);
-        content.addView(createFooter());
-
-        dashboardScroll.addView(content);
-
-        root.addView(
-                dashboardScroll,
-                new LinearLayout.LayoutParams(
-                        -1,
-                        0,
-                        1
-                )
-        );
-
-        root.addView(createBottomNavigation());
-
-        setContentView(root);
+        setContentView(composeHome);
     }
 
     // =====================================
-    // رأس الصفحة
+    // رأس الصفحة القديم - محفوظ
     // =====================================
 
     private View createHeader() {
@@ -338,7 +231,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // =====================================
-    // بطاقة الترحيب
+    // بطاقة الترحيب القديمة - محفوظة
     // =====================================
 
     private View createWelcomeCard() {
@@ -434,7 +327,8 @@ public class MainActivity extends AppCompatActivity {
 
         return row;
     }
-        // =====================================
+
+    // =====================================
     // بطاقات لوحة التحكم
     // =====================================
 
@@ -519,7 +413,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // =====================================
-    // شريط التنقل السفلي
+    // شريط التنقل السفلي القديم - محفوظ
     // =====================================
 
     private View createBottomNavigation() {
