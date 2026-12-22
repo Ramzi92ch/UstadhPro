@@ -1,3 +1,4 @@
+
 package com.ustadhpro.app;
 
 import android.app.*;
@@ -11,6 +12,8 @@ import android.view.*;
 import android.widget.*;
 
 import java.util.Locale;
+import java.util.Calendar;
+import java.text.SimpleDateFormat;
 
 public class SchoolManager {
 
@@ -89,7 +92,6 @@ public class SchoolManager {
     ) {
         LinearLayout card = premiumCard();
 
-        // عنوان المؤسسة مع زر الإعدادات
         LinearLayout titleRow = new LinearLayout(activity);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
         titleRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -377,13 +379,280 @@ public class SchoolManager {
     }
 
     // =====================================
+    // حوصلة الحصص الجماعية
+    // =====================================
+
+    private void showGroupSummary(
+        long schoolId, String schoolName
+    ) {
+        try {
+            SQLiteDatabase db = helper.getReadableDatabase();
+            String sid = String.valueOf(schoolId);
+
+            int totalGroups = queryCount(
+                db,
+                "SELECT COUNT(*) FROM groups_table WHERE school_id=?",
+                new String[]{sid}
+            );
+
+            int totalSessions = queryCount(
+                db,
+                "SELECT COUNT(*) FROM group_sessions gs " +
+                "INNER JOIN groups_table g ON g.id=gs.group_id " +
+                "WHERE g.school_id=?",
+                new String[]{sid}
+            );
+
+            int totalAttendance = queryCount(
+                db,
+                "SELECT COALESCE(SUM(gs.present_count),0) " +
+                "FROM group_sessions gs " +
+                "INNER JOIN groups_table g ON g.id=gs.group_id " +
+                "WHERE g.school_id=?",
+                new String[]{sid}
+            );
+
+            LinearLayout box = column();
+            box.setPadding(dp(16), dp(12), dp(16), dp(15));
+            box.setBackgroundColor(bg);
+
+            box.addView(label(
+                "🏫 " + schoolName, 19, navy, true
+            ));
+
+            box.addView(separator());
+
+            addFinancialItem(
+                box, "إجمالي الأفواج المسجلة",
+                String.valueOf(totalGroups), blue
+            );
+
+            addFinancialItem(
+                box, "إجمالي الحصص الجماعية",
+                String.valueOf(totalSessions), green
+            );
+
+            addFinancialItem(
+                box, "إجمالي الحضور",
+                String.valueOf(totalAttendance), navy
+            );
+
+            box.addView(separator());
+
+            TextView periodTitle = label(
+                "📅 حوصلة فترة محددة",
+                18, navy, true
+            );
+            periodTitle.setPadding(0, dp(10), 0, dp(10));
+            box.addView(periodTitle);
+
+            Button periodButton = actionButton(
+                "📊", "اختيار الفترة وعرض الحوصلة",
+                blue,
+                () -> showGroupPeriodPicker(schoolId, schoolName)
+            );
+            box.addView(periodButton);
+
+            new AlertDialog.Builder(activity)
+                .setTitle("حوصلة الحصص الجماعية")
+                .setView(scroll(box))
+                .setPositiveButton("إغلاق", null)
+                .show();
+
+        } catch (Exception e) {
+            showGroupSummaryError(e);
+        }
+    }
+
+    private void showGroupPeriodPicker(
+        long schoolId, String schoolName
+    ) {
+        final Calendar fromDate = Calendar.getInstance();
+        final Calendar toDate = Calendar.getInstance();
+
+        LinearLayout box = column();
+        box.setPadding(dp(18), dp(12), dp(18), dp(12));
+
+        final TextView fromText = label(
+            "من تاريخ: " + formatDate(fromDate),
+            16, navy, true
+        );
+        fromText.setPadding(0, dp(12), 0, dp(12));
+
+        final TextView toText = label(
+            "إلى تاريخ: " + formatDate(toDate),
+            16, navy, true
+        );
+        toText.setPadding(0, dp(12), 0, dp(12));
+
+        Button fromButton = actionButton(
+            "📅", "اختيار تاريخ البداية", blue,
+            () -> chooseDate(fromDate, fromText, "من تاريخ: ")
+        );
+
+        Button toButton = actionButton(
+            "📅", "اختيار تاريخ النهاية", blue,
+            () -> chooseDate(toDate, toText, "إلى تاريخ: ")
+        );
+
+        box.addView(fromButton);
+        box.addView(fromText);
+        box.addView(toButton);
+        box.addView(toText);
+
+        new AlertDialog.Builder(activity)
+            .setTitle("تحديد فترة الحوصلة")
+            .setView(box)
+            .setPositiveButton("عرض الحوصلة", (dialog, which) -> {
+                if (fromDate.after(toDate)) {
+                    toast("تاريخ البداية يجب أن يسبق تاريخ النهاية");
+                    return;
+                }
+
+                showGroupPeriodSummary(
+                    schoolId,
+                    schoolName,
+                    formatDate(fromDate),
+                    formatDate(toDate)
+                );
+            })
+            .setNegativeButton("إلغاء", null)
+            .show();
+    }
+
+    private void chooseDate(
+        Calendar calendar,
+        TextView text,
+        String prefix
+    ) {
+        DatePickerDialog picker = new DatePickerDialog(
+            activity,
+            (view, year, month, day) -> {
+                calendar.set(year, month, day);
+                text.setText(prefix + formatDate(calendar));
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+        );
+
+        picker.show();
+    }
+
+    private String formatDate(Calendar calendar) {
+        return new SimpleDateFormat(
+            "yyyy-MM-dd", Locale.US
+        ).format(calendar.getTime());
+    }
+
+    private void showGroupPeriodSummary(
+        long schoolId,
+        String schoolName,
+        String from,
+        String to
+    ) {
+        try {
+            SQLiteDatabase db = helper.getReadableDatabase();
+            String sid = String.valueOf(schoolId);
+
+            String[] args = new String[]{sid, from, to};
+
+            int groups = queryCount(
+                db,
+                "SELECT COUNT(DISTINCT gs.group_id) " +
+                "FROM group_sessions gs " +
+                "INNER JOIN groups_table g ON g.id=gs.group_id " +
+                "WHERE g.school_id=? " +
+                "AND gs.session_date>=? " +
+                "AND gs.session_date<=?",
+                args
+            );
+
+            int sessions = queryCount(
+                db,
+                "SELECT COUNT(*) FROM group_sessions gs " +
+                "INNER JOIN groups_table g ON g.id=gs.group_id " +
+                "WHERE g.school_id=? " +
+                "AND gs.session_date>=? " +
+                "AND gs.session_date<=?",
+                args
+            );
+
+            int attendance = queryCount(
+                db,
+                "SELECT COALESCE(SUM(gs.present_count),0) " +
+                "FROM group_sessions gs " +
+                "INNER JOIN groups_table g ON g.id=gs.group_id " +
+                "WHERE g.school_id=? " +
+                "AND gs.session_date>=? " +
+                "AND gs.session_date<=?",
+                args
+            );
+
+            LinearLayout box = column();
+            box.setPadding(dp(16), dp(12), dp(16), dp(15));
+            box.setBackgroundColor(bg);
+
+            box.addView(label(
+                "🏫 " + schoolName, 19, navy, true
+            ));
+
+            box.addView(label(
+                "من " + from + " إلى " + to,
+                15, dark, true
+            ));
+
+            box.addView(separator());
+
+            addFinancialItem(
+                box, "عدد الأفواج التي لديها حصص خلال الفترة",
+                String.valueOf(groups), blue
+            );
+
+            addFinancialItem(
+                box, "عدد الحصص خلال الفترة",
+                String.valueOf(sessions), green
+            );
+
+            addFinancialItem(
+                box, "عدد الحضور خلال الفترة",
+                String.valueOf(attendance), navy
+            );
+
+            new AlertDialog.Builder(activity)
+                .setTitle("نتائج الفترة المحددة")
+                .setView(scroll(box))
+                .setPositiveButton("إغلاق", null)
+                .setNeutralButton("تغيير الفترة", (d, w) ->
+                    showGroupPeriodPicker(schoolId, schoolName)
+                )
+                .show();
+
+        } catch (Exception e) {
+            showGroupSummaryError(e);
+        }
+    }
+
+    private void showGroupSummaryError(Exception e) {
+        new AlertDialog.Builder(activity)
+            .setTitle("تعذر عرض الحوصلة")
+            .setMessage(
+                e.getMessage() == null
+                ? "حدث خطأ أثناء تحميل بيانات الحصص الجماعية."
+                : e.getMessage()
+            )
+            .setPositiveButton("حسناً", null)
+            .show();
+    }
+
+    // =====================================
     // إضافة وتعديل المؤسسة
     // =====================================
 
     private void addSchool() {
         EditText name = field("اسم المؤسسة");
         EditText address = field("العنوان");
-        EditText phone = field("رقم الهاتف");
+      EditText phone = field("رقم الهاتف");
 
         LinearLayout box = column();
         box.setPadding(dp(15), dp(8), dp(15), dp(8));
@@ -532,6 +801,12 @@ public class SchoolManager {
         LinearLayout content = column();
         content.setPadding(dp(18), dp(18), dp(18), dp(25));
 
+        Button summary = mainButton("📊   حوصلة الحصص الجماعية");
+        summary.setOnClickListener(v ->
+            showGroupSummary(schoolId, schoolName)
+        );
+        content.addView(summary);
+
         Cursor c = helper.getReadableDatabase().rawQuery(
             "SELECT id,name FROM school_levels " +
             "WHERE school_id=? ORDER BY id",
@@ -644,7 +919,7 @@ public class SchoolManager {
         );
         content.addView(add);
 
-     Button back = backButton();
+        Button back = backButton();
         back.setOnClickListener(v -> showLevels(schoolId, schoolName));
         content.addView(back);
 
