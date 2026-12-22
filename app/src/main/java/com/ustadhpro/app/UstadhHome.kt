@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -22,8 +21,8 @@ import androidx.compose.ui.unit.sp
 
 private val Navy = Color(0xFF101A32)
 private val Blue = Color(0xFF28599C)
-private val Gold = Color(0xFFD8B66A)
-private val Background = Color(0xFFF2F4F9)
+private val Gold = Color(0xFFE2BD70)
+private val Background = Color(0xFFF3F5FA)
 private val Muted = Color(0xFF8490A5)
 
 @Composable
@@ -50,37 +49,25 @@ fun UstadhHome(
                     NavigationBarItem(
                         selected = !searchOpen,
                         onClick = { searchOpen = false },
-                        icon = {
-                            Text("⌂", fontSize = 24.sp)
-                        },
-                        label = {
-                            Text("الرئيسية")
-                        },
-                        colors = navColors()
+                        icon = { Text("⌂", fontSize = 25.sp) },
+                        label = { Text("الرئيسية") },
+                        colors = homeNavColors()
                     )
 
                     NavigationBarItem(
                         selected = searchOpen,
                         onClick = { searchOpen = true },
-                        icon = {
-                            Text("⌕", fontSize = 25.sp)
-                        },
-                        label = {
-                            Text("البحث")
-                        },
-                        colors = navColors()
+                        icon = { Text("⌕", fontSize = 27.sp) },
+                        label = { Text("البحث") },
+                        colors = homeNavColors()
                     )
 
                     NavigationBarItem(
                         selected = false,
                         onClick = onSecurityClick,
-                        icon = {
-                            Text("⚙", fontSize = 22.sp)
-                        },
-                        label = {
-                            Text("الإعدادات")
-                        },
-                        colors = navColors()
+                        icon = { Text("⚙", fontSize = 22.sp) },
+                        label = { Text("الإعدادات") },
+                        colors = homeNavColors()
                     )
                 }
             }
@@ -91,54 +78,45 @@ fun UstadhHome(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(
-                        horizontal = 18.dp,
-                        vertical = 16.dp
-                    ),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                    .padding(horizontal = 17.dp, vertical = 15.dp),
+                verticalArrangement = Arrangement.spacedBy(19.dp)
             ) {
 
                 PremiumHeader()
 
                 if (searchOpen) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            "البحث المختصر",
-                            color = Navy,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Text(
+                        "البحث المختصر",
+                        color = Navy,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold
+                    )
 
-                        OutlinedTextField(
-                            value = searchText,
-                            onValueChange = {
-                                searchText = it
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                Text("اكتب ما تريد البحث عنه...")
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(16.dp)
-                        )
+                    OutlinedTextField(
+                        value = searchText,
+                        onValueChange = { searchText = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = {
+                            Text("اكتب اسم المؤسسة أو التلميذ...")
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(18.dp)
+                    )
 
-                        Text(
-                            "سيتم ربط البحث بالبيانات عند برمجة وظائف الأقسام.",
-                            color = Muted,
-                            fontSize = 12.sp
-                        )
-                    }
+                    Text(
+                        "سيتم ربط البحث بالبيانات عند برمجة الأقسام.",
+                        color = Muted,
+                        fontSize = 12.sp
+                    )
                 } else {
 
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Text(
                             "مرحباً بك في UstadhPro",
                             color = Navy,
-                            fontSize = 23.sp,
+                            fontSize = 22.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
 
@@ -149,18 +127,32 @@ fun UstadhHome(
                         )
                     }
 
-                    Text(
-                        "الأقسام الرئيسية",
-                        color = Navy,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "الأقسام الرئيسية",
+                            color = Navy,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+
+                        Spacer(Modifier.weight(1f))
+
+                        Text(
+                            "03 أقسام",
+                            color = Blue,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
 
                     PremiumCard(
                         number = "01",
                         symbol = "▦",
                         title = "إدارة المؤسسات",
-                        description = "إدارة وتنظيم المؤسسات",
+                        description = "تنظيم وإدارة المؤسسات التعليمية",
                         onClick = onGroupsClick
                     )
 
@@ -168,7 +160,7 @@ fun UstadhHome(
                         number = "02",
                         symbol = "◆",
                         title = "الإدارة المالية",
-                        description = "إدارة الشؤون المالية",
+                        description = "متابعة وتنظيم الشؤون المالية",
                         onClick = onFinanceClick
                     )
 
@@ -176,15 +168,15 @@ fun UstadhHome(
                         number = "03",
                         symbol = "♙",
                         title = "الحماية",
-                        description = "إعدادات حماية التطبيق",
+                        description = "حماية التطبيق وإعدادات الأمان",
                         onClick = onSecurityClick
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(Modifier.height(5.dp))
 
                 Text(
-                    "USTADHPRO • SMART EDUCATION MANAGEMENT",
+                    "USTADHPRO  •  SMART EDUCATION MANAGEMENT",
                     modifier = Modifier.fillMaxWidth(),
                     color = Muted,
                     fontSize = 9.sp,
@@ -197,7 +189,7 @@ fun UstadhHome(
 }
 
 @Composable
-private fun navColors() =
+private fun homeNavColors() =
     NavigationBarItemDefaults.colors(
         selectedIconColor = Gold,
         selectedTextColor = Gold,
@@ -214,39 +206,43 @@ private fun PremiumHeader() {
             .background(
                 Brush.linearGradient(
                     listOf(
-                        Color(0xFF101A32),
-                        Color(0xFF183B70),
+                        Color(0xFF0D172D),
+                        Color(0xFF173766),
                         Color(0xFF28599C)
                     )
                 ),
-                RoundedCornerShape(26.dp)
+                RoundedCornerShape(27.dp)
             )
-            .padding(23.dp)
+            .padding(horizontal = 21.dp, vertical = 23.dp)
     ) {
         Column(
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                "فضاء الأستاذ",
-                color = Color.White.copy(alpha = 0.8f),
-                fontSize = 13.sp
+                "✦  فضاء الأستاذ  ✦",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
             )
 
             Text(
                 "UstadhPro",
                 color = Gold,
-                fontSize = 32.sp,
+                fontSize = 35.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.sp
+                letterSpacing = 1.5.sp
             )
 
             Text(
-                "إدارة ذكية • تنظيم أفضل • نجاح مستمر",
+                "إدارة ذكية  •  تنظيم أفضل  •  نجاح مستمر",
                 color = Color.White,
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center
             )
 
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(Modifier.height(4.dp))
 
             Box(
                 modifier = Modifier
@@ -254,18 +250,22 @@ private fun PremiumHeader() {
                         Color.White.copy(alpha = 0.12f),
                         RoundedCornerShape(30.dp)
                     )
-                    .padding(
-                        horizontal = 14.dp,
-                        vertical = 7.dp
-                    )
+                    .padding(horizontal = 17.dp, vertical = 7.dp)
             ) {
                 Text(
-                    "PREMIUM EDUCATION EXPERIENCE",
+                    "✧  PREMIUM EDUCATION EXPERIENCE  ✧",
                     color = Gold,
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
+
+            Text(
+                "∑       π       √       ∞",
+                color = Gold.copy(alpha = 0.75f),
+                fontSize = 17.sp,
+                letterSpacing = 5.sp
+            )
         }
     }
 }
@@ -286,49 +286,61 @@ private fun PremiumCard(
             containerColor = Color.White
         ),
         elevation = CardDefaults.cardElevation(
-            defaultElevation = 4.dp
+            defaultElevation = 5.dp
         )
     ) {
         Row(
-            modifier = Modifier.padding(17.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(58.dp)
+                    .size(61.dp)
                     .background(
                         Brush.linearGradient(
                             listOf(Navy, Blue)
                         ),
-                        RoundedCornerShape(18.dp)
+                        RoundedCornerShape(19.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     symbol,
                     color = Gold,
-                    fontSize = 27.sp,
+                    fontSize = 30.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(Modifier.width(14.dp))
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     title,
                     color = Navy,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.ExtraBold
                 )
 
                 Text(
                     description,
                     color = Muted,
                     fontSize = 11.sp
+                )
+
+                Box(
+                    modifier = Modifier
+                        .width(43.dp)
+                        .height(3.dp)
+                        .background(
+                            Gold,
+                            RoundedCornerShape(5.dp)
+                        )
                 )
             }
 
@@ -338,14 +350,14 @@ private fun PremiumCard(
                 Text(
                     number,
                     color = Gold,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
 
                 Text(
                     "‹",
                     color = Blue,
-                    fontSize = 27.sp
+                    fontSize = 29.sp
                 )
             }
         }
