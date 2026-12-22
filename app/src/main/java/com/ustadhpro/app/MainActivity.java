@@ -141,7 +141,7 @@ public class MainActivity extends AppCompatActivity {
                 () -> new ReportsHelper(this).showReports(),
                 () -> showExportOptions(),
                 () -> showBackupOptions(),
-                () -> showSecurity()
+                () -> showSettings()
         );
 
         getWindow().setStatusBarColor(navy);
