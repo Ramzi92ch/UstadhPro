@@ -29,7 +29,7 @@ public class SchoolManager {
     }
 
     // عرض المؤسسات
-    private void showSchools() {
+    public void showSchools() {
         SQLiteDatabase db = helper.getReadableDatabase();
 
         Cursor c = db.rawQuery(
