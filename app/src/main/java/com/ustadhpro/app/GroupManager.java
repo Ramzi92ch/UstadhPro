@@ -320,7 +320,8 @@ public class GroupManager {
 
         return card;
     }
-        // =========================================
+
+    // =========================================
     // قوائم الحصص والمدفوعات
     // =========================================
 
@@ -794,8 +795,8 @@ public class GroupManager {
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
-    // =========================================
-    // سجل الحصص
+        // =========================================
+    // سجل الحصص - جدول احترافي
     // =========================================
 
     private void showSessions() {
@@ -803,11 +804,10 @@ public class GroupManager {
         SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
         Cursor cursor = db.rawQuery(
-                "SELECT id, session_number, session_date, " +
-                "start_time, end_time, present_count, absent_count, " +
-                "price_per_student, notes " +
+                "SELECT id, session_number, present_count, " +
+                "absent_count, price_per_student " +
                 "FROM group_sessions WHERE group_id=? " +
-                "ORDER BY session_number DESC",
+                "ORDER BY session_number ASC",
                 new String[]{String.valueOf(groupId)}
         );
 
@@ -817,34 +817,193 @@ public class GroupManager {
             return;
         }
 
-        String[] items = new String[cursor.getCount()];
-        long[] ids = new long[cursor.getCount()];
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(12), dp(12), dp(12));
+        content.setBackgroundColor(BACKGROUND);
 
-        int index = 0;
+        TextView subtitle = createText(
+                "متابعة حضور ومداخيل الفوج",
+                14, TEXT, false
+        );
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(0, 0, 0, dp(12));
+        content.addView(subtitle);
 
-        while (cursor.moveToNext()) {
+        LinearLayout table = new LinearLayout(context);
+        table.setOrientation(LinearLayout.VERTICAL);
 
-            ids[index] = cursor.getLong(0);
+        GradientDrawable tableBg = new GradientDrawable();
+        tableBg.setColor(Color.WHITE);
+        tableBg.setCornerRadius(dp(18));
+        tableBg.setStroke(dp(1), Color.rgb(205, 218, 240));
+        table.setBackground(tableBg);
+        table.setClipToOutline(true);
 
-            items[index] =
-                    "الحصة رقم: " + cursor.getInt(1) +
-                    "\nالتاريخ: " + cursor.getString(2) +
-                    "\nالوقت: " + cursor.getString(3) +
-                    " - " + cursor.getString(4) +
-                    "\nالحاضرون: " + cursor.getInt(5) +
-                    " | الغائبون: " + cursor.getInt(6) +
-                    "\nالسعر للتلميذ: " + cursor.getDouble(7);
+        // رأس الجدول
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER);
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        header.setPadding(dp(5), dp(14), dp(5), dp(14));
 
-            index++;
+        GradientDrawable headerBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{DARK_BLUE, BLUE}
+        );
+        header.setBackground(headerBg);
+
+        String[] headings = {
+                "الحصة", "حضور", "غياب", "مداخيل"
+        };
+
+        float[] weights = {
+                1.25f, 0.8f, 0.8f, 1.15f
+        };
+
+        for (int i = 0; i < headings.length; i++) {
+
+            TextView title = createText(
+                    headings[i], 12, Color.WHITE, true
+            );
+
+            title.setGravity(Gravity.CENTER);
+
+            header.addView(title,
+                    new LinearLayout.LayoutParams(
+                            0, -2, weights[i]
+                    ));
         }
 
-        cursor.close();
+        table.addView(header);
+
+        double totalIncome = 0;
+
+        try {
+
+            while (cursor.moveToNext()) {
+
+                final long sessionId = cursor.getLong(0);
+
+                int number = cursor.getInt(1);
+                int present = cursor.getInt(2);
+                int absent = cursor.getInt(3);
+                double price = cursor.getDouble(4);
+
+                double income = present * price;
+                totalIncome += income;
+
+                LinearLayout row = new LinearLayout(context);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER);
+                row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                row.setPadding(dp(5), dp(15), dp(5), dp(15));
+
+                row.setBackgroundColor(
+                        number % 2 == 0
+                                ? Color.rgb(239, 244, 255)
+                                : Color.WHITE
+                );
+
+                String[] values = {
+                        "الحصة " + number,
+                        String.valueOf(present),
+                        String.valueOf(absent),
+                        formatMoney(income)
+                };
+
+                int[] colors = {
+                        BLUE, GREEN, RED, DARK_BLUE
+                };
+
+                for (int i = 0; i < values.length; i++) {
+
+                    TextView value = createText(
+                            values[i],
+                            i == 0 ? 12 : 13,
+                            colors[i],
+                            true
+                    );
+
+                    value.setGravity(Gravity.CENTER);
+
+                    row.addView(value,
+                            new LinearLayout.LayoutParams(
+                                    0, -2, weights[i]
+                            ));
+                }
+
+                row.setOnClickListener(
+                        v -> showSessionDetails(sessionId)
+                );
+
+                table.addView(row);
+
+                View divider = new View(context);
+                divider.setBackgroundColor(
+                        Color.rgb(225, 232, 245)
+                );
+
+                table.addView(divider,
+                        new LinearLayout.LayoutParams(
+                                -1, dp(1)
+                        ));
+            }
+
+        } finally {
+            cursor.close();
+        }
+
+        content.addView(table);
+
+        // بطاقة إجمالي المداخيل
+        LinearLayout totalCard = new LinearLayout(context);
+        totalCard.setOrientation(LinearLayout.VERTICAL);
+        totalCard.setGravity(Gravity.CENTER);
+        totalCard.setPadding(
+                dp(15), dp(18), dp(15), dp(18)
+        );
+
+        GradientDrawable totalBg = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{DARK_BLUE, BLUE}
+        );
+
+        totalBg.setCornerRadius(dp(20));
+        totalCard.setBackground(totalBg);
+        totalCard.setElevation(dp(4));
+
+        TextView totalTitle = createText(
+                "إجمالي مداخيل الحصص",
+                15, Color.WHITE, true
+        );
+
+        totalTitle.setGravity(Gravity.CENTER);
+        totalCard.addView(totalTitle);
+
+        TextView totalValue = createText(
+                formatMoney(totalIncome),
+                25, GOLD, true
+        );
+
+        totalValue.setGravity(Gravity.CENTER);
+        totalValue.setPadding(0, dp(8), 0, 0);
+        totalCard.addView(totalValue);
+
+        LinearLayout.LayoutParams totalParams =
+                new LinearLayout.LayoutParams(-1, -2);
+
+        totalParams.setMargins(0, dp(15), 0, dp(5));
+        content.addView(totalCard, totalParams);
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(true);
+        scroll.addView(content);
 
         new AlertDialog.Builder(context)
                 .setTitle("سجل حصص " + groupName)
-                .setItems(items, (dialog, which) ->
-                        showSessionDetails(ids[which]))
-                .setNegativeButton("عودة",
+                .setView(scroll)
+                .setPositiveButton("عودة",
                         (d, w) -> showSessionsMenu())
                 .show();
     }
@@ -1246,12 +1405,7 @@ public class GroupManager {
                 String.valueOf(sessionCount), BLUE
         );
 
-        addSummaryRow(
-                content, "إجمالي مستحقات الحصص",
-                formatMoney(income), BLUE
-        );
-
-        addSummaryRow(
+    addSummaryRow(
                 content, "إجمالي الدفعات",
                 formatMoney(payments), GREEN
         );
