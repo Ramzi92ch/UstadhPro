@@ -1,6 +1,7 @@
 
 package com.ustadhpro.app
 
+import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -15,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -22,6 +24,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val Navy = Color(0xFF071A42)
 private val DeepBlue = Color(0xFF092D68)
@@ -30,6 +34,40 @@ private val Gold = Color(0xFFFFD36B)
 private val Background = Color(0xFFF0F3FA)
 private val Ink = Color(0xFF10264D)
 private val Muted = Color(0xFF63728D)
+
+private data class HomeStats(
+    val schools: Int = 0,
+    val groups: Int = 0,
+    val students: Int = 0,
+    val lessons: Int = 0
+)
+
+private fun readCount(
+    db: android.database.sqlite.SQLiteDatabase,
+    table: String
+): Int {
+    return db.rawQuery("SELECT COUNT(*) FROM $table", null).use {
+        if (it.moveToFirst()) it.getInt(0) else 0
+    }
+}
+
+private fun loadHomeStats(context: Context): HomeStats {
+    val helper = DatabaseHelper(context)
+    return try {
+        val db = helper.readableDatabase
+        HomeStats(
+            schools = readCount(db, "schools"),
+            groups = readCount(db, "groups_table"),
+            students = readCount(db, "students"),
+            lessons = readCount(db, "group_sessions") +
+                    readCount(db, "individual_sessions")
+        )
+    } catch (e: Exception) {
+        HomeStats()
+    } finally {
+        helper.close()
+    }
+}
 
 @Composable
 fun UstadhHome(
@@ -40,8 +78,21 @@ fun UstadhHome(
     onBackupClick: () -> Unit = {},
     onSecurityClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+
     var searchOpen by remember { mutableStateOf(false) }
     var searchText by remember { mutableStateOf("") }
+
+    var refreshStats by remember { mutableIntStateOf(0) }
+
+    val stats by produceState(
+        initialValue = HomeStats(),
+        key1 = refreshStats
+    ) {
+        value = withContext(Dispatchers.IO) {
+            loadHomeStats(context.applicationContext)
+        }
+    }
 
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl
@@ -55,8 +106,17 @@ fun UstadhHome(
                 ) {
                     NavigationBarItem(
                         selected = !searchOpen,
-                        onClick = { searchOpen = false },
-                        icon = { Text("⌂", fontSize = 26.sp) },
+                        onClick = {
+                            searchOpen = false
+                            refreshStats++
+                        },
+                        icon = {
+                            Image(
+                                painterResource(R.drawable.nav_home),
+                                contentDescription = null,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        },
                         label = { Text("الرئيسية") },
                         colors = navColors()
                     )
@@ -64,7 +124,13 @@ fun UstadhHome(
                     NavigationBarItem(
                         selected = searchOpen,
                         onClick = { searchOpen = true },
-                        icon = { Text("⌕", fontSize = 27.sp) },
+                        icon = {
+                            Image(
+                                painterResource(R.drawable.nav_search),
+                                contentDescription = null,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        },
                         label = { Text("البحث") },
                         colors = navColors()
                     )
@@ -72,7 +138,13 @@ fun UstadhHome(
                     NavigationBarItem(
                         selected = false,
                         onClick = onSecurityClick,
-                        icon = { Text("⚙", fontSize = 23.sp) },
+                        icon = {
+                            Image(
+                                painterResource(R.drawable.nav_settings),
+                                contentDescription = null,
+                                modifier = Modifier.size(23.dp)
+                            )
+                        },
                         label = { Text("الإعدادات") },
                         colors = navColors()
                     )
@@ -85,16 +157,15 @@ fun UstadhHome(
                     .fillMaxSize()
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 15.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(15.dp)
             ) {
 
                 HomeHeader()
 
                 if (searchOpen) {
                     Text(
-                        "البحث المختصر",
-                        modifier = Modifier.fillMaxWidth(),
+                        "البحث",
                         color = Navy,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold
@@ -105,59 +176,69 @@ fun UstadhHome(
                         onValueChange = { searchText = it },
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
-                            Text("اكتب اسم المؤسسة أو التلميذ...")
+                            Text("اسم المؤسسة أو التلميذ...")
                         },
                         singleLine = true,
                         shape = RoundedCornerShape(18.dp)
                     )
 
                     Text(
-                        "سيتم ربط البحث ببيانات التطبيق عند تطوير وظيفة البحث.",
+                        "البحث المباشر لم يُربط بعد.",
                         color = Muted,
                         fontSize = 12.sp
                     )
                 } else {
 
                     Text(
-                        "مرحباً بك في UstadhPro",
+                        "لوحة التحكم",
                         modifier = Modifier.fillMaxWidth(),
                         color = Navy,
-                        fontSize = 23.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        textAlign = TextAlign.Center
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
 
                     Text(
-                        "فضاؤك الخاص لإدارة نشاطك التعليمي",
+                        "نظرة عامة على نشاطك التعليمي",
                         modifier = Modifier.fillMaxWidth(),
-                        color = Ink,
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
+                        color = Muted,
+                        fontSize = 13.sp
+                    )
+
+                    StatsGrid(stats)
+
+                    Text(
+                        "إدارة التطبيق",
+                        modifier = Modifier.fillMaxWidth(),
+                        color = Navy,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
 
                     SectionCard(
                         number = "01",
                         title = "إدارة المؤسسات",
-                        description = "تنظيم وإدارة المؤسسات التعليمية",
-                        image = R.drawable.ustadhpro_institutions,
+                        description = "المؤسسات والأفواج والتلاميذ",
+                        image = R.drawable.section_institutions,
                         onClick = onGroupsClick
                     )
 
                     SectionCard(
                         number = "02",
                         title = "الإدارة المالية",
-                        description = "متابعة وتنظيم الشؤون المالية",
-                        image = R.drawable.ustadhpro_finance,
+                        description = "متابعة المداخيل والمدفوعات",
+                        image = R.drawable.section_finance,
                         onClick = onFinanceClick
                     )
 
                     SectionCard(
                         number = "03",
                         title = "الحماية",
-                        description = "حماية التطبيق وإعدادات الأمان",
-                        image = R.drawable.ustadhpro_security,
+                        description = "إعدادات الأمان وحماية التطبيق",
+                        image = R.drawable.section_security,
                         onClick = onSecurityClick
                     )
+
+                    SuccessBanner()
                 }
 
                 Text(
@@ -189,34 +270,117 @@ private fun HomeHeader() {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(25.dp))
             .background(
                 Brush.verticalGradient(
                     listOf(Navy, DeepBlue, RoyalBlue)
                 )
             )
-            .padding(12.dp),
+            .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Image(
-                painter = painterResource(
-                    id = R.drawable.ustadhpro_logo
-                ),
-                contentDescription = "شعار UstadhPro",
+                painter = painterResource(R.drawable.ustadhpro_logo),
+                contentDescription = "UstadhPro",
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(115.dp),
+                    .height(105.dp),
                 contentScale = ContentScale.Fit
             )
+
+            Spacer(Modifier.height(8.dp))
 
             Text(
                 "إدارة ذكية • تنظيم أفضل • نجاح مستمر",
                 color = Gold,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatsGrid(stats: HomeStats) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StatCard(
+                "المؤسسات",
+                stats.schools,
+                "🏫",
+                Modifier.weight(1f)
+            )
+            StatCard(
+                "الأفواج",
+                stats.groups,
+                "👥",
+                Modifier.weight(1f)
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            StatCard(
+                "التلاميذ",
+                stats.students,
+                "🎓",
+                Modifier.weight(1f)
+            )
+            StatCard(
+                "الحصص",
+                stats.lessons,
+                "📚",
+                Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatCard(
+    title: String,
+    value: Int,
+    symbol: String,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(19.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(3.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(13.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(symbol, fontSize = 25.sp)
+
+            Spacer(Modifier.height(7.dp))
+
+            Text(
+                value.toString(),
+                color = Navy,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Text(
+                title,
+                color = Muted,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
             )
         }
     }
@@ -237,9 +401,7 @@ private fun SectionCard(
         colors = CardDefaults.cardColors(
             containerColor = Color.White
         ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 7.dp
-        )
+        elevation = CardDefaults.cardElevation(5.dp)
     ) {
         Column(
             modifier = Modifier
@@ -252,7 +414,6 @@ private fun SectionCard(
                 .padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -261,7 +422,7 @@ private fun SectionCard(
                 Text(
                     number,
                     color = Gold,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
@@ -270,7 +431,7 @@ private fun SectionCard(
                                 listOf(Navy, RoyalBlue)
                             )
                         )
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .padding(horizontal = 13.dp, vertical = 6.dp)
                 )
 
                 Text(
@@ -286,45 +447,73 @@ private fun SectionCard(
             Spacer(Modifier.height(10.dp))
 
             Image(
-                painter = painterResource(id = image),
+                painter = painterResource(image),
                 contentDescription = title,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(175.dp)
+                    .height(155.dp)
                     .clip(RoundedCornerShape(17.dp)),
                 contentScale = ContentScale.Fit
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
 
             Text(
                 description,
-                modifier = Modifier.fillMaxWidth(),
                 color = Ink,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             Button(
                 onClick = onClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp),
+                    .height(45.dp),
                 shape = RoundedCornerShape(15.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Navy,
-                    contentColor = Color.White
+                    containerColor = Navy
                 )
             ) {
                 Text(
                     "دخول إلى القسم  ‹",
-                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SuccessBanner() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Navy, RoyalBlue)
+                )
+            )
+            .padding(15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Text(
+            "✦  UstadhPro",
+            color = Gold,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+
+        Spacer(Modifier.width(10.dp))
+
+        Text(
+            "إدارة أسهل لمستقبل أفضل",
+            color = Color.White,
+            fontSize = 12.sp
+        )
     }
 }
