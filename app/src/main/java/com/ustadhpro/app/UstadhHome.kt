@@ -698,4 +698,19 @@ private fun SuccessBanner() {
         horizontalArrangement = Arrangement.Center
     ) {
         Text(
-       
+       text = "✦ UstadhPro",
+            color = Champagne,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+
+        Spacer(Modifier.width(10.dp))
+
+        Text(
+            text = "إدارة أسهل لمستقبل أفضل",
+            color = White,
+            fontSize = 12.sp
+        )
+    }
+}
+
