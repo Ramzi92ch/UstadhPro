@@ -1,4 +1,3 @@
-
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
@@ -10,8 +9,10 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -30,6 +31,12 @@ public class IndividualManager {
     private String studentName = "";
 
     private final int blue = Color.rgb(30, 64, 140);
+    private final int darkBlue = Color.rgb(18, 35, 75);
+    private final int gold = Color.rgb(210, 165, 65);
+    private final int green = Color.rgb(35, 145, 95);
+    private final int red = Color.rgb(190, 65, 65);
+    private final int background = Color.rgb(245, 247, 252);
+    private final int textColor = Color.rgb(45, 52, 65);
 
     public IndividualManager(Context context, long schoolId,
                              String schoolName) {
@@ -39,25 +46,27 @@ public class IndividualManager {
         this.databaseHelper = new DatabaseHelper(context);
     }
 
+    // =========================================
+    // القائمة الرئيسية
+    // =========================================
+
     public void showMenu() {
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(20, 15, 20, 15);
+        layout.setPadding(dp(18), dp(16), dp(18), dp(16));
+        layout.setBackgroundColor(background);
 
-        TextView title = new TextView(context);
-        title.setText("الحصص الفردية");
-        title.setTextColor(blue);
-        title.setTextSize(22);
-        title.setTypeface(null, Typeface.BOLD);
+        TextView title = createText(
+                "الحصص الفردية", 23, darkBlue, true);
         title.setGravity(Gravity.CENTER);
         layout.addView(title);
 
-        TextView subtitle = new TextView(context);
-        subtitle.setText(schoolName);
-        subtitle.setTextSize(14);
-        subtitle.setTextColor(Color.GRAY);
+        TextView subtitle = createText(
+                schoolName, 14, Color.GRAY, false);
         subtitle.setGravity(Gravity.CENTER);
         layout.addView(subtitle);
+
+        addGap(layout, 12);
 
         addMenuCard(layout, "➕ إضافة تلميذ جديد",
                 "تسجيل تلميذ وبياناته", this::addStudent);
@@ -74,8 +83,11 @@ public class IndividualManager {
         addMenuCard(layout, "📊 السجل المالي",
                 "متابعة المستحقات والمدفوعات", () -> chooseStudent(2));
 
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(layout);
+
         new AlertDialog.Builder(context)
-                .setView(layout)
+                .setView(scroll)
                 .setNegativeButton("إغلاق", null)
                 .show();
     }
@@ -85,38 +97,63 @@ public class IndividualManager {
 
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(18, 14, 18, 14);
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.WHITE);
-        bg.setCornerRadius(22);
-        bg.setStroke(2, Color.rgb(225, 230, 240));
-        card.setBackground(bg);
+        card.setPadding(dp(17), dp(14), dp(17), dp(14));
+        card.setBackground(cardBackground(Color.WHITE));
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.setMargins(0, 10, 0, 5);
+        params.setMargins(0, dp(6), 0, dp(6));
         card.setLayoutParams(params);
 
-        TextView heading = new TextView(context);
-        heading.setText(title);
-        heading.setTextSize(17);
-        heading.setTextColor(blue);
-        heading.setTypeface(null, Typeface.BOLD);
+        TextView heading = createText(title, 17, blue, true);
+        TextView detail = createText(description, 13, Color.GRAY, false);
 
-        TextView detail = new TextView(context);
-        detail.setText(description);
-        detail.setTextSize(13);
-        detail.setTextColor(Color.GRAY);
-        detail.setPadding(0, 5, 0, 0);
+        detail.setPadding(0, dp(5), 0, 0);
 
         card.addView(heading);
         card.addView(detail);
 
         card.setOnClickListener(v -> action.run());
         parent.addView(card);
+    }
+
+    // =========================================
+    // أدوات التصميم
+    // =========================================
+
+    private GradientDrawable cardBackground(int color) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(16));
+        bg.setStroke(dp(1), Color.rgb(225, 230, 240));
+        return bg;
+    }
+
+    private TextView createText(String value, int size,
+                                int color, boolean bold) {
+        TextView view = new TextView(context);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        if (bold) {
+            view.setTypeface(null, Typeface.BOLD);
+        }
+        return view;
+    }
+
+    private TextView createButton(String value, int color) {
+        TextView button = createText(value, 15, Color.WHITE, true);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(14), dp(12), dp(14), dp(12));
+
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(12));
+        button.setBackground(bg);
+
+        return button;
     }
 
     private EditText input(String hint) {
@@ -130,9 +167,24 @@ public class IndividualManager {
     private LinearLayout form() {
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(25, 10, 25, 10);
+        layout.setPadding(dp(22), dp(10), dp(22), dp(10));
         return layout;
     }
+
+    private void addGap(LinearLayout layout, int height) {
+        View gap = new View(context);
+        layout.addView(gap, new LinearLayout.LayoutParams(
+                1, dp(height)));
+    }
+
+    private int dp(float value) {
+        return (int) (value * context.getResources()
+                .getDisplayMetrics().density + 0.5f);
+    }
+
+    // =========================================
+    // إضافة تلميذ
+    // =========================================
 
     private void addStudent() {
         LinearLayout layout = form();
@@ -140,13 +192,13 @@ public class IndividualManager {
         EditText name = input("اسم التلميذ");
         EditText level = input("المستوى الدراسي");
         EditText price = input("سعر الحصة");
-        EditText guardianPhone = input("رقم هاتف ولي الأمر");
+        EditText phone = input("رقم هاتف ولي الأمر");
         EditText notes = input("ملاحظات");
 
         layout.addView(name);
         layout.addView(level);
         layout.addView(price);
-        layout.addView(guardianPhone);
+        layout.addView(phone);
         layout.addView(notes);
 
         new AlertDialog.Builder(context)
@@ -182,9 +234,9 @@ public class IndividualManager {
                             level.getText().toString().trim());
                     values.put("session_price", sessionPrice);
                     values.put("guardian_phone",
-                            guardianPhone.getText().toString().trim());
+                            phone.getText().toString().trim());
                     values.put("phone",
-                            guardianPhone.getText().toString().trim());
+                            phone.getText().toString().trim());
                     values.put("notes",
                             notes.getText().toString().trim());
 
@@ -199,11 +251,15 @@ public class IndividualManager {
                 .show();
     }
 
+    // =========================================
+    // قائمة التلاميذ
+    // =========================================
+
     private void showStudents() {
         SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
         Cursor cursor = db.rawQuery(
-                "SELECT id, name, level, guardian_phone " +
+                "SELECT id, name, level, guardian_phone, session_price " +
                 "FROM students WHERE school_id=? ORDER BY name",
                 new String[]{String.valueOf(schoolId)}
         );
@@ -224,16 +280,21 @@ public class IndividualManager {
             String name = cursor.getString(1);
             String level = cursor.getString(2);
             String phone = cursor.getString(3);
+            double price = cursor.getDouble(4);
 
-            names[index] = name;
+            StringBuilder label = new StringBuilder(name);
 
             if (level != null && !level.isEmpty()) {
-                names[index] += " - " + level;
+                label.append("\nالمستوى: ").append(level);
             }
 
+            label.append("\nسعر الحصة: ").append(formatMoney(price));
+
             if (phone != null && !phone.isEmpty()) {
-                names[index] += "\n" + phone;
+                label.append("\nالهاتف: ").append(phone);
             }
+
+            names[index] = label.toString();
             index++;
         }
         cursor.close();
@@ -260,6 +321,10 @@ public class IndividualManager {
         }
         cursor.close();
     }
+
+    // =========================================
+    // قائمة عمليات التلميذ
+    // =========================================
 
     private void showStudentMenu() {
         String[] options = {
@@ -306,32 +371,43 @@ public class IndividualManager {
                 .show();
     }
 
+    // =========================================
+    // بيانات التلميذ
+    // =========================================
+
     private void showStudentDetails() {
         Cursor cursor = databaseHelper.getReadableDatabase().rawQuery(
-                "SELECT name, level, session_price, guardian_phone " +
+                "SELECT name, level, session_price, guardian_phone, notes " +
                 "FROM students WHERE id=?",
                 new String[]{String.valueOf(studentId)}
         );
 
         if (!cursor.moveToFirst()) {
             cursor.close();
+            toast("التلميذ غير موجود");
             return;
         }
 
         String details =
                 "الاسم: " + cursor.getString(0) +
                 "\nالمستوى: " + cursor.getString(1) +
-                "\nسعر الحصة: " + cursor.getDouble(2) +
-                "\nهاتف ولي الأمر: " + cursor.getString(3);
+                "\nسعر الحصة: " + formatMoney(cursor.getDouble(2)) +
+                "\nهاتف ولي الأمر: " + cursor.getString(3) +
+                "\nملاحظات: " + cursor.getString(4);
 
         cursor.close();
 
         new AlertDialog.Builder(context)
                 .setTitle("بيانات التلميذ")
                 .setMessage(details)
-                .setPositiveButton("عودة", (d, w) -> showStudentMenu())
+                .setPositiveButton("عودة",
+                        (d, w) -> showStudentMenu())
                 .show();
     }
+
+    // =========================================
+    // تعديل بيانات التلميذ
+    // =========================================
 
     private void editStudent() {
         Cursor cursor = databaseHelper.getReadableDatabase().rawQuery(
@@ -427,12 +503,15 @@ public class IndividualManager {
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
+        // =========================================
+    // حذف التلميذ
+    // =========================================
 
     private void deleteStudent() {
         new AlertDialog.Builder(context)
                 .setTitle("حذف التلميذ")
                 .setMessage("هل تريد حذف " + studentName +
-                        "؟ سيتم حذف سجلات حصصه ومدفوعاته أيضاً.")
+                        "؟ قد يؤدي ذلك إلى حذف سجلاته المرتبطة.")
                 .setPositiveButton("حذف", (d, w) -> {
                     int deleted = databaseHelper.getWritableDatabase()
                             .delete("students", "id=?",
@@ -451,6 +530,10 @@ public class IndividualManager {
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
+
+    // =========================================
+    // اختيار تلميذ
+    // =========================================
 
     private void chooseStudent(int action) {
         SQLiteDatabase db = databaseHelper.getReadableDatabase();
@@ -496,6 +579,10 @@ public class IndividualManager {
                 .show();
     }
 
+    // =========================================
+    // تسجيل حصة فردية
+    // =========================================
+
     private void addSession() {
         LinearLayout layout = form();
 
@@ -528,18 +615,31 @@ public class IndividualManager {
                 .setView(layout)
                 .setPositiveButton("حفظ", (dialog, which) -> {
                     try {
-                        double value = Double.parseDouble(
-                                amount.getText().toString().trim());
+                        String amountText =
+                                amount.getText().toString().trim();
+
+                        if (amountText.isEmpty()) {
+                            toast("أدخل مبلغ الحصة");
+                            return;
+                        }
+
+                        double value = Double.parseDouble(amountText);
 
                         if (value < 0) {
                             toast("المبلغ غير صحيح");
                             return;
                         }
 
+                        String sessionDate =
+                                date.getText().toString().trim();
+
+                        if (sessionDate.isEmpty()) {
+                            sessionDate = today();
+                        }
+
                         ContentValues values = new ContentValues();
                         values.put("student_id", studentId);
-                        values.put("session_date",
-                                date.getText().toString().trim());
+                        values.put("session_date", sessionDate);
                         values.put("start_time",
                                 start.getText().toString().trim());
                         values.put("end_time",
@@ -563,6 +663,10 @@ public class IndividualManager {
                 .show();
     }
 
+    // =========================================
+    // تسجيل دفعة مالية
+    // =========================================
+
     private void addPayment() {
         LinearLayout layout = form();
 
@@ -581,19 +685,32 @@ public class IndividualManager {
                 .setView(layout)
                 .setPositiveButton("حفظ", (dialog, which) -> {
                     try {
-                        double value = Double.parseDouble(
-                                amount.getText().toString().trim());
+                        String amountText =
+                                amount.getText().toString().trim();
+
+                        if (amountText.isEmpty()) {
+                            toast("أدخل مبلغ الدفعة");
+                            return;
+                        }
+
+                        double value = Double.parseDouble(amountText);
 
                         if (value <= 0) {
                             toast("أدخل مبلغاً صحيحاً");
                             return;
                         }
 
+                        String paymentDate =
+                                date.getText().toString().trim();
+
+                        if (paymentDate.isEmpty()) {
+                            paymentDate = today();
+                        }
+
                         ContentValues values = new ContentValues();
                         values.put("student_id", studentId);
                         values.put("amount", value);
-                        values.put("payment_date",
-                                date.getText().toString().trim());
+                        values.put("payment_date", paymentDate);
                         values.put("notes",
                                 notes.getText().toString().trim());
 
@@ -612,6 +729,10 @@ public class IndividualManager {
                 .show();
     }
 
+    // =========================================
+    // سجل الحصص - جدول منظم
+    // =========================================
+
     private void showSessions() {
         SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
@@ -622,77 +743,253 @@ public class IndividualManager {
                 new String[]{String.valueOf(studentId)}
         );
 
-        StringBuilder result = new StringBuilder();
+        LinearLayout main = new LinearLayout(context);
+        main.setOrientation(LinearLayout.VERTICAL);
+        main.setPadding(dp(12), dp(12), dp(12), dp(12));
+        main.setBackgroundColor(background);
+
+        TextView title = createText(
+                "سجل حصص " + studentName, 19, darkBlue, true);
+        title.setGravity(Gravity.CENTER);
+        main.addView(title);
+
+        addGap(main, 12);
+
+        LinearLayout table = new LinearLayout(context);
+        table.setOrientation(LinearLayout.VERTICAL);
+        table.setBackground(cardBackground(Color.WHITE));
+
+        LinearLayout header = createTableRow(darkBlue);
+        addTableCell(header, "التاريخ", 13, Color.WHITE, true, 2);
+        addTableCell(header, "الوقت", 13, Color.WHITE, true, 2);
+        addTableCell(header, "المبلغ", 13, Color.WHITE, true, 1);
+
+        table.addView(header);
+
+        double total = 0;
+        int count = 0;
 
         while (cursor.moveToNext()) {
-            result.append("التاريخ: ")
-                    .append(cursor.getString(0))
-                    .append("\nالوقت: ")
-                    .append(cursor.getString(1))
-                    .append(" - ")
-                    .append(cursor.getString(2))
-                    .append("\nالمبلغ: ")
-                    .append(cursor.getDouble(3))
-                    .append("\nملاحظات: ")
-                    .append(cursor.getString(4))
-                    .append("\n--------------------\n");
+            String date = safe(cursor.getString(0));
+            String start = safe(cursor.getString(1));
+            String end = safe(cursor.getString(2));
+            double amount = cursor.getDouble(3);
+            String notes = safe(cursor.getString(4));
+
+            total += amount;
+            count++;
+
+            LinearLayout row = createTableRow(Color.WHITE);
+
+            addTableCell(row, date, 12, textColor, false, 2);
+            addTableCell(row,
+                    start + "\n" + end, 11, textColor, false, 2);
+            addTableCell(row,
+                    formatMoney(amount), 12, green, true, 1);
+
+            table.addView(row);
+
+            if (!notes.isEmpty()) {
+                TextView note = createText(
+                        "ملاحظة: " + notes, 12, Color.GRAY, false);
+                note.setPadding(dp(10), dp(7), dp(10), dp(7));
+                table.addView(note);
+            }
+
+            View divider = new View(context);
+            divider.setBackgroundColor(
+                    Color.rgb(230, 233, 240));
+            table.addView(divider,
+                    new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            dp(1)));
         }
 
         cursor.close();
 
-        if (result.length() == 0) {
-            result.append("لا توجد حصص مسجلة");
+        if (count == 0) {
+            TextView empty = createText(
+                    "لا توجد حصص مسجلة", 15, Color.GRAY, false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(10), dp(20), dp(10), dp(20));
+            table.addView(empty);
         }
 
+        main.addView(table);
+
+        addGap(main, 12);
+
+        LinearLayout summary = new LinearLayout(context);
+        summary.setOrientation(LinearLayout.VERTICAL);
+        summary.setPadding(dp(15), dp(13), dp(15), dp(13));
+        summary.setBackground(cardBackground(Color.WHITE));
+
+        TextView countText = createText(
+                "عدد الحصص: " + count, 15, blue, true);
+
+        TextView totalText = createText(
+                "إجمالي مبالغ الحصص: " + formatMoney(total),
+                17, green, true);
+
+        summary.addView(countText);
+        addGap(summary, 5);
+        summary.addView(totalText);
+
+        main.addView(summary);
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(main);
+
         new AlertDialog.Builder(context)
-                .setTitle("سجل حصص " + studentName)
-                .setMessage(result.toString())
-                .setPositiveButton("عودة", (d, w) -> showStudentMenu())
+                .setView(scroll)
+                .setPositiveButton("عودة",
+                        (d, w) -> showStudentMenu())
                 .show();
     }
+
+    private LinearLayout createTableRow(int color) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundColor(color);
+        return row;
+    }
+
+    private void addTableCell(LinearLayout row, String value,
+                              int size, int color, boolean bold,
+                              float weight) {
+        TextView cell = createText(value, size, color, bold);
+        cell.setGravity(Gravity.CENTER);
+        cell.setPadding(dp(3), dp(12), dp(3), dp(12));
+
+        row.addView(cell, new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, weight));
+    }
+
+    // =========================================
+    // السجل المالي
+    // =========================================
 
     private void showFinancialSummary() {
         SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
         double totalSessions = 0;
         double totalPayments = 0;
+        int sessionsCount = 0;
+        int paymentsCount = 0;
 
         Cursor sessions = db.rawQuery(
-                "SELECT SUM(amount) FROM individual_sessions " +
-                "WHERE student_id=?",
+                "SELECT SUM(amount), COUNT(*) " +
+                "FROM individual_sessions WHERE student_id=?",
                 new String[]{String.valueOf(studentId)}
         );
 
-        if (sessions.moveToFirst() && !sessions.isNull(0)) {
-            totalSessions = sessions.getDouble(0);
+        if (sessions.moveToFirst()) {
+            if (!sessions.isNull(0)) {
+                totalSessions = sessions.getDouble(0);
+            }
+            sessionsCount = sessions.getInt(1);
         }
         sessions.close();
 
         Cursor payments = db.rawQuery(
-                "SELECT SUM(amount) FROM individual_payments " +
-                "WHERE student_id=?",
+                "SELECT SUM(amount), COUNT(*) " +
+                "FROM individual_payments WHERE student_id=?",
                 new String[]{String.valueOf(studentId)}
         );
 
-        if (payments.moveToFirst() && !payments.isNull(0)) {
-            totalPayments = payments.getDouble(0);
+        if (payments.moveToFirst()) {
+            if (!payments.isNull(0)) {
+                totalPayments = payments.getDouble(0);
+            }
+            paymentsCount = payments.getInt(1);
         }
         payments.close();
 
         double remaining = totalSessions - totalPayments;
 
-        String summary =
-                "التلميذ: " + studentName +
-                "\n\nإجمالي الحصص: " + totalSessions +
-                "\nإجمالي المدفوعات: " + totalPayments +
-                "\n\nالمبلغ المتبقي: " + remaining;
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(18), dp(15), dp(18), dp(15));
+        layout.setBackgroundColor(background);
+
+        TextView heading = createText(
+                studentName, 20, darkBlue, true);
+        heading.setGravity(Gravity.CENTER);
+        layout.addView(heading);
+
+        addGap(layout, 15);
+
+        addFinancialCard(layout,
+                "إجمالي الحصص",
+                formatMoney(totalSessions),
+                blue);
+
+        addFinancialCard(layout,
+                "إجمالي المدفوعات",
+                formatMoney(totalPayments),
+                green);
+
+        addFinancialCard(layout,
+                "المبلغ المتبقي",
+                formatMoney(remaining),
+                remaining > 0 ? red : green);
+
+        addGap(layout, 8);
+
+        TextView countInfo = createText(
+                "عدد الحصص: " + sessionsCount +
+                "\nعدد الدفعات: " + paymentsCount,
+                14, textColor, true);
+
+        countInfo.setGravity(Gravity.CENTER);
+        layout.addView(countInfo);
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(layout);
 
         new AlertDialog.Builder(context)
                 .setTitle("السجل المالي")
-                .setMessage(summary)
-                .setPositiveButton("عودة", (d, w) -> showStudentMenu())
+                .setView(scroll)
+                .setPositiveButton("عودة",
+                        (d, w) -> showStudentMenu())
                 .show();
     }
+
+    private void addFinancialCard(LinearLayout parent,
+                                  String label, String value,
+                                  int valueColor) {
+
+        LinearLayout card = new LinearLayout(context);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(15), dp(14), dp(15), dp(14));
+        card.setBackground(cardBackground(Color.WHITE));
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+
+        params.setMargins(0, dp(5), 0, dp(5));
+        card.setLayoutParams(params);
+
+        TextView title = createText(label, 14, Color.GRAY, false);
+        title.setGravity(Gravity.CENTER);
+
+        TextView amount = createText(value, 21, valueColor, true);
+        amount.setGravity(Gravity.CENTER);
+
+        card.addView(title);
+        addGap(card, 5);
+        card.addView(amount);
+
+        parent.addView(card);
+    }
+
+    // =========================================
+    // أدوات مساعدة
+    // =========================================
 
     private String today() {
         return new SimpleDateFormat(
@@ -700,7 +997,17 @@ public class IndividualManager {
         ).format(new Date());
     }
 
+    private String safe(String value) {
+        return value == null ? "" : value;
+    }
+
+    private String formatMoney(double value) {
+        return String.format(
+                Locale.getDefault(), "%.2f دج", value);
+    }
+
     private void toast(String message) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show();
+        Toast.makeText(
+                context, message, Toast.LENGTH_SHORT).show();
     }
 }
