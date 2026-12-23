@@ -47,13 +47,17 @@ public class ExportHelper {
 
     private final ArrayList<Uri> exportedUris = new ArrayList<>();
 
-    // ألوان التقرير
+    // ألوان التقرير الاحترافي
     private final int navy = Color.rgb(15, 31, 60);
     private final int royalBlue = Color.rgb(35, 75, 135);
     private final int gold = Color.rgb(190, 150, 65);
+
     private final int lightBlue = Color.rgb(240, 244, 250);
-    private final int darkText = Color.rgb(40, 48, 60);
-    private final int grayText = Color.rgb(110, 118, 130);
+    private final int paleGold = Color.rgb(250, 245, 232);
+    private final int darkText = Color.rgb(35, 42, 55);
+    private final int grayText = Color.rgb(105, 115, 130);
+    private final int borderColor = Color.rgb(220, 226, 235);
+    private final int white = Color.WHITE;
 
     public ExportHelper(Context context) {
         this.context = context;
@@ -82,6 +86,7 @@ public class ExportHelper {
 
     // التاريخ الحالي
     private String getToday() {
+
         return new SimpleDateFormat(
                 "yyyy-MM-dd",
                 Locale.US
@@ -125,26 +130,26 @@ public class ExportHelper {
         ).show();
     }
 
-    // واجهة خيارات تصدير ملفات PDF
+    // واجهة تصدير التقارير
     public void showPdfExportDialog() {
 
         LinearLayout layout = new LinearLayout(context);
         layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(35, 20, 35, 15);
+        layout.setPadding(35, 22, 35, 18);
 
         RadioGroup radioGroup = new RadioGroup(context);
         radioGroup.setOrientation(RadioGroup.VERTICAL);
 
         RadioButton one = new RadioButton(context);
-        one.setText("تصدير مؤسسة واحدة في ملف مستقل");
+        one.setText("مؤسسة واحدة في ملف مستقل");
         one.setId(1001);
 
         RadioButton each = new RadioButton(context);
-        each.setText("تصدير كل مؤسسة في ملف مستقل");
+        each.setText("كل مؤسسة في ملف مستقل");
         each.setId(1002);
 
         RadioButton all = new RadioButton(context);
-        all.setText("تصدير جميع المؤسسات في ملف واحد");
+        all.setText("جميع المؤسسات في ملف واحد");
         all.setId(1003);
 
         radioGroup.addView(one);
@@ -157,9 +162,9 @@ public class ExportHelper {
         TextView schoolLabel = new TextView(context);
         schoolLabel.setText("اختر المؤسسة:");
         schoolLabel.setTextColor(navy);
-        schoolLabel.setTextSize(14);
+        schoolLabel.setTextSize(15);
         schoolLabel.setTypeface(null, Typeface.BOLD);
-        schoolLabel.setPadding(0, 18, 0, 7);
+        schoolLabel.setPadding(0, 20, 0, 8);
 
         layout.addView(schoolLabel);
 
@@ -174,16 +179,18 @@ public class ExportHelper {
         );
 
         try {
+
             while (schools.moveToNext()) {
                 schoolIds.add(schools.getLong(0));
                 schoolNames.add(schools.getString(1));
             }
+
         } finally {
             schools.close();
         }
 
         if (schoolNames.isEmpty()) {
-            schoolNames.add("لا توجد مؤسسات");
+            schoolNames.add("لا توجد مؤسسات مسجلة");
         }
 
         ArrayAdapter<String> adapter = new ArrayAdapter<>(
@@ -202,17 +209,18 @@ public class ExportHelper {
         TextView fromLabel = new TextView(context);
         fromLabel.setText("من تاريخ:");
         fromLabel.setTextColor(navy);
+        fromLabel.setTextSize(14);
         fromLabel.setTypeface(null, Typeface.BOLD);
-        fromLabel.setPadding(0, 18, 0, 7);
+        fromLabel.setPadding(0, 20, 0, 8);
 
         layout.addView(fromLabel);
 
         TextView fromDate = new TextView(context);
         fromDate.setText(getMonthStart());
-        fromDate.setTextSize(15);
+        fromDate.setTextSize(16);
         fromDate.setTextColor(darkText);
         fromDate.setGravity(Gravity.CENTER_VERTICAL);
-        fromDate.setPadding(14, 13, 14, 13);
+        fromDate.setPadding(16, 15, 16, 15);
         fromDate.setBackgroundColor(lightBlue);
 
         layout.addView(fromDate);
@@ -224,17 +232,18 @@ public class ExportHelper {
         TextView toLabel = new TextView(context);
         toLabel.setText("إلى تاريخ:");
         toLabel.setTextColor(navy);
+        toLabel.setTextSize(14);
         toLabel.setTypeface(null, Typeface.BOLD);
-        toLabel.setPadding(0, 18, 0, 7);
+        toLabel.setPadding(0, 20, 0, 8);
 
         layout.addView(toLabel);
 
         TextView toDate = new TextView(context);
         toDate.setText(getToday());
-        toDate.setTextSize(15);
+        toDate.setTextSize(16);
         toDate.setTextColor(darkText);
         toDate.setGravity(Gravity.CENTER_VERTICAL);
-        toDate.setPadding(14, 13, 14, 13);
+        toDate.setPadding(16, 15, 16, 15);
         toDate.setBackgroundColor(lightBlue);
 
         layout.addView(toDate);
@@ -244,7 +253,7 @@ public class ExportHelper {
         );
 
         new AlertDialog.Builder(context)
-                .setTitle("تصدير التقارير")
+                .setTitle("إعداد التقرير")
                 .setView(layout)
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("إنشاء التقرير", (dialog, which) -> {
@@ -272,7 +281,7 @@ public class ExportHelper {
 
                             Toast.makeText(
                                     context,
-                                    "لا توجد مؤسسات",
+                                    "لا توجد مؤسسات مسجلة",
                                     Toast.LENGTH_LONG
                             ).show();
 
@@ -312,7 +321,8 @@ public class ExportHelper {
                 .trim()
                 .replace(" ", "_");
     }
-        // تصدير مؤسسة واحدة
+   
+    // تصدير مؤسسة واحدة
     public File exportSchoolPDF(
             long schoolId,
             String startDate,
@@ -322,28 +332,28 @@ public class ExportHelper {
         Cursor c = null;
 
         try {
+
             c = dbHelper.getReadableDatabase().rawQuery(
                     "SELECT name FROM schools WHERE id=?",
                     new String[]{String.valueOf(schoolId)}
             );
 
             if (!c.moveToFirst()) {
-                Toast.makeText(
-                        context,
-                        "المؤسسة غير موجودة",
-                        Toast.LENGTH_LONG
-                ).show();
-                return null;
+                throw new Exception("المؤسسة غير موجودة");
             }
 
             String schoolName = c.getString(0);
+
             c.close();
             c = null;
 
             String fileName = safeFileName(schoolName)
                     + "_" + startDate + "_" + endDate + ".pdf";
 
-            File file = new File(getExportDirectory(), fileName);
+            File file = new File(
+                    getExportDirectory(),
+                    fileName
+            );
 
             PdfWriter writer = new PdfWriter(file);
 
@@ -360,7 +370,7 @@ public class ExportHelper {
             Uri uri = saveToDownloads(file, fileName);
 
             if (uri == null) {
-                throw new Exception("تعذر حفظ الملف في مجلد التنزيلات");
+                throw new Exception("تعذر حفظ التقرير في مجلد التنزيلات");
             }
 
             exportedUris.clear();
@@ -371,11 +381,15 @@ public class ExportHelper {
             return file;
 
         } catch (Exception e) {
+
             showError(e);
             return null;
 
         } finally {
-            if (c != null) c.close();
+
+            if (c != null) {
+                c.close();
+            }
         }
     }
 
@@ -391,6 +405,7 @@ public class ExportHelper {
         Cursor c = null;
 
         try {
+
             c = dbHelper.getReadableDatabase().rawQuery(
                     "SELECT id, name FROM schools ORDER BY name",
                     null
@@ -449,16 +464,20 @@ public class ExportHelper {
             showExportActions();
 
         } catch (Exception e) {
+
             showError(e);
 
         } finally {
-            if (c != null) c.close();
+
+            if (c != null) {
+                c.close();
+            }
         }
 
         return files;
     }
 
-    // تصدير جميع المؤسسات في ملف PDF واحد
+    // تصدير جميع المؤسسات في ملف واحد
     public File exportAllSchoolsPDF(
             String startDate,
             String endDate
@@ -475,6 +494,7 @@ public class ExportHelper {
         Cursor c = null;
 
         try {
+
             PdfWriter writer = new PdfWriter(file);
 
             c = dbHelper.getReadableDatabase().rawQuery(
@@ -513,7 +533,7 @@ public class ExportHelper {
 
             if (uri == null) {
                 throw new Exception(
-                        "تعذر حفظ الملف في مجلد التنزيلات"
+                        "تعذر حفظ التقرير في مجلد التنزيلات"
                 );
             }
 
@@ -525,15 +545,19 @@ public class ExportHelper {
             return file;
 
         } catch (Exception e) {
+
             showError(e);
             return null;
 
         } finally {
-            if (c != null) c.close();
+
+            if (c != null) {
+                c.close();
+            }
         }
     }
 
-    // حفظ الملف في مجلد التنزيلات الرئيسي
+    // حفظ التقرير في مجلد التنزيلات الرئيسي
     private Uri saveToDownloads(
             File source,
             String fileName
@@ -569,7 +593,7 @@ public class ExportHelper {
             );
 
             if (uri == null) {
-                throw new Exception("تعذر إنشاء ملف PDF");
+                throw new Exception("تعذر إنشاء ملف التقرير");
             }
 
             try {
@@ -597,6 +621,7 @@ public class ExportHelper {
                     output.flush();
 
                 } finally {
+
                     input.close();
                     output.close();
                 }
@@ -661,6 +686,7 @@ public class ExportHelper {
                 output.flush();
 
             } finally {
+
                 input.close();
                 output.close();
             }
@@ -669,13 +695,13 @@ public class ExportHelper {
         }
     }
 
-    // عرض خيارات ما بعد التصدير
+    // خيارات ما بعد التصدير
     private void showExportActions() {
 
         if (exportedUris.isEmpty()) return;
 
         String[] options = {
-                "فتح أول ملف",
+                "فتح أول تقرير",
                 "مشاركة ملفات PDF",
                 "إغلاق"
         };
@@ -694,7 +720,7 @@ public class ExportHelper {
                 .show();
     }
 
-    // فتح أول ملف PDF
+    // فتح أول تقرير
     private void openFirstPdf() {
 
         if (exportedUris.isEmpty()) return;
@@ -731,7 +757,7 @@ public class ExportHelper {
         }
     }
 
-    // مشاركة ملفات PDF
+    // مشاركة التقارير
     private void sharePdfs() {
 
         if (exportedUris.isEmpty()) return;
@@ -796,7 +822,8 @@ public class ExportHelper {
             ).show();
         }
     }
-        // إنشاء تقرير المؤسسة
+    
+    // إنشاء تقرير المؤسسة
     private void writeSchoolReport(
             PdfWriter writer,
             long schoolId,
@@ -805,25 +832,29 @@ public class ExportHelper {
             String endDate
     ) {
 
-        writer.title("تقرير المؤسسة");
+        writer.title("التقرير الإداري والمالي");
 
         writer.paragraph("اسم المؤسسة: " + schoolName);
         writer.paragraph(
                 "الفترة: من " + startDate + " إلى " + endDate
         );
-        writer.paragraph("تاريخ إعداد التقرير: " + getToday());
+        writer.paragraph(
+                "تاريخ إعداد التقرير: " + getToday()
+        );
 
-        writer.section("معلومات المؤسسة");
+        writer.section("أولاً: معلومات المؤسسة");
 
         addQuerySection(
                 writer,
-                "بيانات المؤسسة",
+                "البيانات الأساسية",
                 "SELECT name, address, phone, created_at " +
                         "FROM schools WHERE id=?",
                 new String[]{String.valueOf(schoolId)}
         );
 
-        writer.section("المستويات الدراسية");
+        writer.section("ثانياً: المستويات والأفواج");
+
+        writer.subTitle("المستويات الدراسية");
 
         addQuerySection(
                 writer,
@@ -833,7 +864,7 @@ public class ExportHelper {
                 new String[]{String.valueOf(schoolId)}
         );
 
-        writer.section("الأفواج الدراسية");
+        writer.subTitle("الأفواج الدراسية");
 
         addQuerySection(
                 writer,
@@ -844,7 +875,7 @@ public class ExportHelper {
                 new String[]{String.valueOf(schoolId)}
         );
 
-        writer.section("قائمة التلاميذ");
+        writer.section("ثالثاً: قائمة التلاميذ");
 
         addQuerySection(
                 writer,
@@ -855,11 +886,11 @@ public class ExportHelper {
                 new String[]{String.valueOf(schoolId)}
         );
 
-        writer.section("الحصص الجماعية");
+        writer.section("رابعاً: الحصص الجماعية");
 
         addQuerySection(
                 writer,
-                "الحصص الجماعية خلال الفترة",
+                "سجل الحصص الجماعية",
                 "SELECT g.group_name, gs.session_number, " +
                         "gs.session_date, gs.start_time, gs.end_time, " +
                         "gs.present_count, gs.absent_count, " +
@@ -876,11 +907,11 @@ public class ExportHelper {
                 }
         );
 
-        writer.section("مدفوعات الأفواج");
+        writer.section("خامساً: مدفوعات الأفواج");
 
         addQuerySection(
                 writer,
-                "المدفوعات الجماعية خلال الفترة",
+                "سجل المدفوعات الجماعية",
                 "SELECT g.group_name, gp.amount, " +
                         "gp.payment_date, gp.notes " +
                         "FROM group_payments gp " +
@@ -895,11 +926,11 @@ public class ExportHelper {
                 }
         );
 
-        writer.section("الحصص الفردية");
+        writer.section("سادساً: الحصص الفردية");
 
         addQuerySection(
                 writer,
-                "الحصص الفردية خلال الفترة",
+                "سجل الحصص الفردية",
                 "SELECT s.name, i.session_number, i.session_date, " +
                         "i.start_time, i.end_time, i.amount, i.notes " +
                         "FROM individual_sessions i " +
@@ -914,11 +945,11 @@ public class ExportHelper {
                 }
         );
 
-        writer.section("المدفوعات الفردية");
+        writer.section("سابعاً: المدفوعات الفردية");
 
         addQuerySection(
                 writer,
-                "المدفوعات الفردية خلال الفترة",
+                "سجل المدفوعات الفردية",
                 "SELECT s.name, ip.amount, ip.payment_date, ip.notes " +
                         "FROM individual_payments ip " +
                         "INNER JOIN students s ON s.id=ip.student_id " +
@@ -932,7 +963,7 @@ public class ExportHelper {
                 }
         );
 
-        writer.section("الحصيلة المالية");
+        writer.section("ثامناً: الحصيلة المالية");
 
         addFinancialSummary(
                 writer,
@@ -942,7 +973,7 @@ public class ExportHelper {
         );
     }
 
-    // تحويل أسماء أعمدة قاعدة البيانات إلى العربية
+    // تحويل أسماء الأعمدة إلى العربية
     private String getArabicColumnName(String column) {
 
         switch (column) {
@@ -957,7 +988,7 @@ public class ExportHelper {
                 return "رقم الهاتف";
 
             case "guardian_phone":
-                return "هاتف ولي الأمر";
+                return "رقم هاتف ولي الأمر";
 
             case "created_at":
                 return "تاريخ التسجيل";
@@ -1002,11 +1033,11 @@ public class ExportHelper {
                 return "ملاحظات";
 
             default:
-                return column;
+                return "بيانات إضافية";
         }
     }
 
-    // عرض بيانات الاستعلام باللغة العربية
+    // عرض بيانات الاستعلام
     private void addQuerySection(
             PdfWriter writer,
             String title,
@@ -1047,6 +1078,10 @@ public class ExportHelper {
                     String value = cursor.isNull(i)
                             ? "غير محدد"
                             : cursor.getString(i);
+
+                    if (value == null || value.trim().isEmpty()) {
+                        value = "غير محدد";
+                    }
 
                     String arabicName =
                             getArabicColumnName(column);
@@ -1172,7 +1207,7 @@ public class ExportHelper {
         );
 
         writer.financialBalance(
-                "المبلغ المتبقي",
+                "الرصيد المتبقي",
                 money(remaining)
         );
     }
@@ -1245,93 +1280,201 @@ public class ExportHelper {
     ) {
         // الحفظ يتم مباشرة داخل مجلد التنزيلات.
     }
-       // محرك إنشاء صفحات PDF
+    
+    // =====================================================
+    // محرك إنشاء ملف PDF وتصميم صفحاته
+    // =====================================================
+
     private class PdfWriter {
 
-        private static final int PAGE_WIDTH = 595;
-        private static final int PAGE_HEIGHT = 842;
-
-        private static final int LEFT = 40;
-        private static final int RIGHT = 40;
-        private static final int TOP = 65;
-        private static final int BOTTOM = 55;
-
+        private final File file;
         private final PdfDocument document;
-        private final File outputFile;
-
-        private final Paint paint;
-        private final TextPaint textPaint;
 
         private PdfDocument.Page page;
         private Canvas canvas;
 
         private int pageNumber = 0;
-        private float currentY;
+
+        private final int pageWidth = 595;
+        private final int pageHeight = 842;
+
+        private final float left = 42;
+        private final float right = 553;
+        private final float contentWidth = 511;
+
+        private float y = 0;
+
+        private final TextPaint normalPaint = new TextPaint(
+                Paint.ANTI_ALIAS_FLAG
+        );
+
+        private final TextPaint boldPaint = new TextPaint(
+                Paint.ANTI_ALIAS_FLAG
+        );
+
+        private final TextPaint whitePaint = new TextPaint(
+                Paint.ANTI_ALIAS_FLAG
+        );
+
+        private final TextPaint smallPaint = new TextPaint(
+                Paint.ANTI_ALIAS_FLAG
+        );
 
         PdfWriter(File file) {
 
-            outputFile = file;
+            this.file = file;
+            this.document = new PdfDocument();
 
-            document = new PdfDocument();
+            normalPaint.setColor(darkText);
+            normalPaint.setTextSize(13.5f);
+            normalPaint.setTypeface(Typeface.create(
+                    "sans-serif",
+                    Typeface.NORMAL
+            ));
 
-            paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            boldPaint.setColor(navy);
+            boldPaint.setTextSize(15);
+            boldPaint.setTypeface(Typeface.create(
+                    "sans-serif",
+                    Typeface.BOLD
+            ));
 
-            textPaint = new TextPaint(
-                    Paint.ANTI_ALIAS_FLAG
-            );
+            whitePaint.setColor(white);
+            whitePaint.setTextSize(15);
+            whitePaint.setTypeface(Typeface.create(
+                    "sans-serif",
+                    Typeface.BOLD
+            ));
 
-            textPaint.setColor(darkText);
-            textPaint.setTextSize(11f);
+            smallPaint.setColor(grayText);
+            smallPaint.setTextSize(10.5f);
+            smallPaint.setTypeface(Typeface.create(
+                    "sans-serif",
+                    Typeface.NORMAL
+            ));
 
-            textPaint.setTypeface(
-                    Typeface.create(
-                            "sans-serif",
-                            Typeface.NORMAL
-                    )
-            );
-
-            startPage();
+            newPage();
         }
 
         // إنشاء صفحة جديدة
-        private void startPage() {
+        void newPage() {
+
+            if (page != null) {
+                drawFooter();
+                document.finishPage(page);
+            }
 
             pageNumber++;
 
-            PdfDocument.PageInfo info =
+            PdfDocument.PageInfo pageInfo =
                     new PdfDocument.PageInfo.Builder(
-                            PAGE_WIDTH,
-                            PAGE_HEIGHT,
+                            pageWidth,
+                            pageHeight,
                             pageNumber
                     ).create();
 
-            page = document.startPage(info);
+            page = document.startPage(pageInfo);
             canvas = page.getCanvas();
 
-            canvas.drawColor(Color.WHITE);
+            canvas.drawColor(white);
 
-            // شريط علوي
-            Paint header = new Paint(
+            drawHeader();
+
+            y = 105;
+        }
+
+        // ترويسة الصفحة
+        private void drawHeader() {
+
+            Paint background = new Paint(
                     Paint.ANTI_ALIAS_FLAG
             );
 
-            header.setColor(navy);
+            background.setColor(navy);
 
             canvas.drawRect(
                     0,
                     0,
-                    PAGE_WIDTH,
-                    43,
-                    header
+                    pageWidth,
+                    65,
+                    background
             );
 
-            // اسم التطبيق
-            TextPaint brand = new TextPaint(
+            Paint brandPaint = new Paint(
                     Paint.ANTI_ALIAS_FLAG
             );
 
-            brand.setColor(Color.WHITE);
-            brand.setTextSize(16);
+            brandPaint.setColor(white);
+            brandPaint.setTextSize(23);
+            brandPaint.setTypeface(
+                    Typeface.create(
+                            "sans-serif",
+                            Typeface.BOLD
+                    )
+            );
+
+            canvas.drawText(
+                    "UstadhPro",
+                    left,
+                    42,
+                    brandPaint
+            );
+
+            Paint linePaint = new Paint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            linePaint.setColor(gold);
+            linePaint.setStrokeWidth(3);
+
+            canvas.drawLine(
+                    left,
+                    72,
+                    right,
+                    72,
+                    linePaint
+            );
+        }
+
+        // تذييل الصفحة
+        private void drawFooter() {
+
+            Paint linePaint = new Paint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            linePaint.setColor(borderColor);
+            linePaint.setStrokeWidth(1);
+
+            canvas.drawLine(
+                    left,
+                    800,
+                    right,
+                    800,
+                    linePaint
+            );
+
+            TextPaint footerPaint = new TextPaint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            footerPaint.setColor(grayText);
+            footerPaint.setTextSize(10);
+
+            drawRtlText(
+                    "صفحة " + pageNumber,
+                    left,
+                    808,
+                    150,
+                    footerPaint
+            );
+
+            Paint brand = new Paint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            brand.setColor(royalBlue);
+            brand.setTextSize(10);
             brand.setTypeface(
                     Typeface.create(
                             "sans-serif",
@@ -1339,75 +1482,95 @@ public class ExportHelper {
                     )
             );
 
-            drawTextRight(
+            canvas.drawText(
                     "UstadhPro",
-                    PAGE_WIDTH - RIGHT,
-                    27,
+                    right - 75,
+                    822,
                     brand
             );
-
-            // الخط الذهبي
-            Paint goldLine = new Paint(
-                    Paint.ANTI_ALIAS_FLAG
-            );
-
-            goldLine.setColor(gold);
-            goldLine.setStrokeWidth(2);
-
-            canvas.drawLine(
-                    LEFT,
-                    51,
-                    PAGE_WIDTH - RIGHT,
-                    51,
-                    goldLine
-            );
-
-            currentY = TOP;
         }
 
-        // رسم نص من الجهة اليمنى
-        private void drawTextRight(
+        // إنشاء تخطيط للنص العربي
+        private StaticLayout createLayout(
                 String value,
-                float right,
-                float y,
-                TextPaint selectedPaint
+                TextPaint paint,
+                int width
         ) {
 
-            canvas.drawText(
-                    value,
-                    right - selectedPaint.measureText(value),
-                    y,
-                    selectedPaint
-            );
+            if (Build.VERSION.SDK_INT >= 23) {
+
+                return StaticLayout.Builder
+                        .obtain(
+                                value,
+                                0,
+                                value.length(),
+                                paint,
+                                Math.max(1, width)
+                        )
+                        .setAlignment(
+                                Layout.Alignment.ALIGN_NORMAL
+                        )
+                        .setTextDirection(
+                                TextDirectionHeuristics.RTL
+                        )
+                        .setIncludePad(true)
+                        .build();
+
+            } else {
+
+                return new StaticLayout(
+                        value,
+                        paint,
+                        Math.max(1, width),
+                        Layout.Alignment.ALIGN_NORMAL,
+                        1.15f,
+                        0,
+                        true
+                );
+            }
         }
 
-        // الانتقال إلى صفحة جديدة
-        void newPage() {
+        // رسم النص العربي مع الحفاظ على اتجاهه
+        private int drawRtlText(
+                String value,
+                float x,
+                float top,
+                float width,
+                TextPaint paint
+        ) {
 
-            if (page != null) {
-
-                drawFooter();
-
-                document.finishPage(page);
-
-                page = null;
+            if (value == null) {
+                value = "";
             }
 
-            startPage();
+            StaticLayout layout = createLayout(
+                    value,
+                    paint,
+                    (int) width
+            );
+
+            canvas.save();
+
+            canvas.translate(x, top);
+            layout.draw(canvas);
+
+            canvas.restore();
+
+            return layout.getHeight();
         }
 
-        // التأكد من وجود مساحة
-        private void ensureSpace(float height) {
+        // التأكد من وجود مساحة كافية
+        private void ensureSpace(float needed) {
 
-            if (currentY + height > PAGE_HEIGHT - BOTTOM) {
+            if (y + needed > 780) {
                 newPage();
             }
         }
 
-        // عنوان التقرير
+        // العنوان الرئيسي
         void title(String value) {
 
-            ensureSpace(65);
+            ensureSpace(85);
 
             Paint background = new Paint(
                     Paint.ANTI_ALIAS_FLAG
@@ -1416,13 +1579,28 @@ public class ExportHelper {
             background.setColor(lightBlue);
 
             canvas.drawRoundRect(
-                    LEFT,
-                    currentY,
-                    PAGE_WIDTH - RIGHT,
-                    currentY + 48,
-                    9,
-                    9,
+                    left,
+                    y,
+                    right,
+                    y + 58,
+                    13,
+                    13,
                     background
+            );
+
+            Paint line = new Paint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            line.setColor(gold);
+            line.setStrokeWidth(4);
+
+            canvas.drawLine(
+                    right - 5,
+                    y + 10,
+                    right - 5,
+                    y + 48,
+                    line
             );
 
             TextPaint titlePaint = new TextPaint(
@@ -1430,7 +1608,7 @@ public class ExportHelper {
             );
 
             titlePaint.setColor(navy);
-            titlePaint.setTextSize(20);
+            titlePaint.setTextSize(22);
             titlePaint.setTypeface(
                     Typeface.create(
                             "sans-serif",
@@ -1438,20 +1616,21 @@ public class ExportHelper {
                     )
             );
 
-            drawTextRight(
+            int height = drawRtlText(
                     value,
-                    PAGE_WIDTH - RIGHT - 15,
-                    currentY + 30,
+                    left + 15,
+                    y + 13,
+                    contentWidth - 30,
                     titlePaint
             );
 
-            currentY += 60;
+            y += Math.max(70, height + 28);
         }
 
-        // عنوان القسم
+        // عنوان قسم
         void section(String value) {
 
-            ensureSpace(42);
+            ensureSpace(55);
 
             Paint background = new Paint(
                     Paint.ANTI_ALIAS_FLAG
@@ -1460,76 +1639,118 @@ public class ExportHelper {
             background.setColor(navy);
 
             canvas.drawRoundRect(
-                    LEFT,
-                    currentY,
-                    PAGE_WIDTH - RIGHT,
-                    currentY + 29,
-                    6,
-                    6,
+                    left,
+                    y,
+                    right,
+                    y + 38,
+                    9,
+                    9,
                     background
             );
 
-            TextPaint sectionPaint = new TextPaint(
-                    Paint.ANTI_ALIAS_FLAG
-            );
-
-            sectionPaint.setColor(Color.WHITE);
-            sectionPaint.setTextSize(12);
-            sectionPaint.setTypeface(
-                    Typeface.create(
-                            "sans-serif",
-                            Typeface.BOLD
-                    )
-            );
-
-            drawTextRight(
+            drawRtlText(
                     value,
-                    PAGE_WIDTH - RIGHT - 12,
-                    currentY + 19,
-                    sectionPaint
+                    left + 12,
+                    y + 9,
+                    contentWidth - 24,
+                    whitePaint
             );
 
-            currentY += 39;
+            y += 52;
         }
 
         // عنوان فرعي
         void subTitle(String value) {
 
-            ensureSpace(32);
+            ensureSpace(45);
 
-            TextPaint subtitlePaint = new TextPaint(
+            TextPaint paint = new TextPaint(
                     Paint.ANTI_ALIAS_FLAG
             );
 
-            subtitlePaint.setColor(royalBlue);
-            subtitlePaint.setTextSize(12);
-            subtitlePaint.setTypeface(
+            paint.setColor(royalBlue);
+            paint.setTextSize(15);
+            paint.setTypeface(
                     Typeface.create(
                             "sans-serif",
                             Typeface.BOLD
                     )
             );
 
-            drawTextRight(
+            int height = drawRtlText(
                     value,
-                    PAGE_WIDTH - RIGHT,
-                    currentY + 13,
-                    subtitlePaint
+                    left,
+                    y,
+                    contentWidth,
+                    paint
             );
 
-            currentY += 24;
+            y += height + 12;
+
+            Paint line = new Paint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            line.setColor(borderColor);
+
+            canvas.drawLine(
+                    left,
+                    y,
+                    right,
+                    y,
+                    line
+            );
+
+            y += 12;
         }
 
-        // فقرة عادية
+        // فقرة نصية
         void paragraph(String value) {
 
-            paragraph(value, textPaint, 7);
+            TextPaint paint = new TextPaint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            paint.setColor(darkText);
+            paint.setTextSize(13.5f);
+
+            StaticLayout layout = createLayout(
+                    value,
+                    paint,
+                    (int) contentWidth
+            );
+
+            ensureSpace(layout.getHeight() + 15);
+
+            canvas.save();
+
+            canvas.translate(left, y);
+            layout.draw(canvas);
+
+            canvas.restore();
+
+            y += layout.getHeight() + 12;
         }
 
-        // معلومات التقرير
+        // صندوق معلومات
         void infoBox(String value) {
 
-            ensureSpace(45);
+            TextPaint paint = new TextPaint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            paint.setColor(royalBlue);
+            paint.setTextSize(13);
+
+            StaticLayout layout = createLayout(
+                    value,
+                    paint,
+                    (int) (contentWidth - 30)
+            );
+
+            float height = layout.getHeight() + 25;
+
+            ensureSpace(height + 10);
 
             Paint background = new Paint(
                     Paint.ANTI_ALIAS_FLAG
@@ -1538,183 +1759,67 @@ public class ExportHelper {
             background.setColor(lightBlue);
 
             canvas.drawRoundRect(
-                    LEFT,
-                    currentY,
-                    PAGE_WIDTH - RIGHT,
-                    currentY + 32,
-                    6,
-                    6,
+                    left,
+                    y,
+                    right,
+                    y + height,
+                    10,
+                    10,
                     background
             );
 
-            TextPaint info = new TextPaint(
-                    Paint.ANTI_ALIAS_FLAG
+            canvas.save();
+
+            canvas.translate(
+                    left + 15,
+                    y + 12
             );
 
-            info.setColor(grayText);
-            info.setTextSize(10);
+            layout.draw(canvas);
 
-            drawTextRight(
-                    value,
-                    PAGE_WIDTH - RIGHT - 12,
-                    currentY + 20,
-                    info
-            );
+            canvas.restore();
 
-            currentY += 40;
+            y += height + 12;
         }
 
         // رقم السجل
         void recordNumber(int number) {
 
-            ensureSpace(27);
+            ensureSpace(35);
 
-            TextPaint numberPaint = new TextPaint(
+            TextPaint paint = new TextPaint(
                     Paint.ANTI_ALIAS_FLAG
             );
 
-            numberPaint.setColor(royalBlue);
-            numberPaint.setTextSize(11);
-            numberPaint.setTypeface(
+            paint.setColor(royalBlue);
+            paint.setTextSize(14);
+            paint.setTypeface(
                     Typeface.create(
                             "sans-serif",
                             Typeface.BOLD
                     )
             );
 
-            drawTextRight(
+            drawRtlText(
                     "السجل رقم " + number,
-                    PAGE_WIDTH - RIGHT,
-                    currentY + 12,
-                    numberPaint
+                    left,
+                    y,
+                    contentWidth,
+                    paint
             );
 
-            currentY += 21;
+            y += 25;
         }
 
-        // سطر بيانات عربي
-        void dataLine(
-                String label,
-                String value
-        ) {
-
-            if (value == null || value.trim().isEmpty()) {
-                value = "غير محدد";
-            }
-
-            String line = label + " : " + value;
-
-            paragraph(
-                    line,
-                    textPaint,
-                    3
-            );
-        }
-
-        // فاصل بين السجلات
-        void recordSeparator() {
-
-            ensureSpace(13);
-
-            Paint separator = new Paint(
-                    Paint.ANTI_ALIAS_FLAG
-            );
-
-            separator.setColor(
-                    Color.rgb(225, 230, 238)
-            );
-
-            separator.setStrokeWidth(0.7f);
-
-            canvas.drawLine(
-                    LEFT,
-                    currentY,
-                    PAGE_WIDTH - RIGHT,
-                    currentY,
-                    separator
-            );
-
-            currentY += 11;
-        }
-
-        // سطر مالي عادي
-        void financialLine(
-                String label,
-                String value
-        ) {
-
-            drawFinancialBox(
-                    label,
-                    value,
-                    lightBlue,
-                    navy,
-                    11
-            );
-        }
-
-        // إجمالي مالي
-        void financialTotal(
-                String label,
-                String value
-        ) {
-
-            drawFinancialBox(
-                    label,
-                    value,
-                    Color.rgb(226, 235, 248),
-                    navy,
-                    12
-            );
-        }
-
-        // الرصيد المتبقي
-        void financialBalance(
-                String label,
-                String value
-        ) {
-
-            drawFinancialBox(
-                    label,
-                    value,
-                    Color.rgb(250, 242, 220),
-                    navy,
-                    14
-            );
-        }
-
-        // رسم بطاقة مالية
-        private void drawFinancialBox(
-                String label,
-                String value,
-                int backgroundColor,
-                int textColor,
-                float textSize
-        ) {
-
-            ensureSpace(39);
-
-            Paint background = new Paint(
-                    Paint.ANTI_ALIAS_FLAG
-            );
-
-            background.setColor(backgroundColor);
-
-            canvas.drawRoundRect(
-                    LEFT,
-                    currentY,
-                    PAGE_WIDTH - RIGHT,
-                    currentY + 31,
-                    6,
-                    6,
-                    background
-            );
+        // سطر بيانات
+        void dataLine(String label, String value) {
 
             TextPaint labelPaint = new TextPaint(
                     Paint.ANTI_ALIAS_FLAG
             );
 
-            labelPaint.setColor(textColor);
-            labelPaint.setTextSize(textSize);
+            labelPaint.setColor(royalBlue);
+            labelPaint.setTextSize(12.5f);
             labelPaint.setTypeface(
                     Typeface.create(
                             "sans-serif",
@@ -1726,187 +1831,198 @@ public class ExportHelper {
                     Paint.ANTI_ALIAS_FLAG
             );
 
-            valuePaint.setColor(textColor);
-            valuePaint.setTextSize(textSize);
-            valuePaint.setTypeface(
+            valuePaint.setColor(darkText);
+            valuePaint.setTextSize(13);
+
+            StaticLayout valueLayout = createLayout(
+                    value,
+                    valuePaint,
+                    (int) (contentWidth * 0.56f)
+            );
+
+            float height = Math.max(
+                    25,
+                    valueLayout.getHeight() + 5
+            );
+
+            ensureSpace(height + 5);
+
+            drawRtlText(
+                    label,
+                    left + contentWidth * 0.57f,
+                    y,
+                    contentWidth * 0.43f,
+                    labelPaint
+            );
+
+            canvas.save();
+
+            canvas.translate(
+                    left,
+                    y
+            );
+
+            valueLayout.draw(canvas);
+
+            canvas.restore();
+
+            y += height + 5;
+        }
+
+        // فاصل بين السجلات
+        void recordSeparator() {
+
+            ensureSpace(20);
+
+            Paint paint = new Paint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            paint.setColor(borderColor);
+            paint.setStrokeWidth(1);
+
+            canvas.drawLine(
+                    left + 20,
+                    y,
+                    right - 20,
+                    y,
+                    paint
+            );
+
+            y += 15;
+        }
+
+        // سطر مالي عادي
+        void financialLine(
+                String label,
+                String value
+        ) {
+
+            financialCard(
+                    label,
+                    value,
+                    lightBlue,
+                    royalBlue,
+                    13
+            );
+        }
+
+        // إجمالي مالي
+        void financialTotal(
+                String label,
+                String value
+        ) {
+
+            financialCard(
+                    label,
+                    value,
+                    paleGold,
+                    navy,
+                    14
+            );
+        }
+
+        // الرصيد المتبقي
+        void financialBalance(
+                String label,
+                String value
+        ) {
+
+            financialCard(
+                    label,
+                    value,
+                    navy,
+                    white,
+                    15
+            );
+        }
+
+        // تصميم البطاقة المالية
+        private void financialCard(
+                String label,
+                String value,
+                int backgroundColor,
+                int textColor,
+                float textSize
+        ) {
+
+            TextPaint paint = new TextPaint(
+                    Paint.ANTI_ALIAS_FLAG
+            );
+
+            paint.setColor(textColor);
+            paint.setTextSize(textSize);
+            paint.setTypeface(
                     Typeface.create(
                             "sans-serif",
                             Typeface.BOLD
                     )
             );
 
-            canvas.drawText(
+            StaticLayout labelLayout = createLayout(
                     label,
-                    LEFT + 12,
-                    currentY + 20,
-                    labelPaint
+                    paint,
+                    (int) (contentWidth * 0.48f)
             );
 
-            drawTextRight(
+            StaticLayout valueLayout = createLayout(
                     value,
-                    PAGE_WIDTH - RIGHT - 12,
-                    currentY + 20,
-                    valuePaint
+                    paint,
+                    (int) (contentWidth * 0.43f)
             );
 
-            currentY += 39;
-        }
+            float height = Math.max(
+                    48,
+                    Math.max(
+                            labelLayout.getHeight(),
+                            valueLayout.getHeight()
+                    ) + 22
+            );
 
-        // رسم النص مع تقسيمه على الصفحات
-        private void paragraph(
-                String value,
-                TextPaint selectedPaint,
-                float after
-        ) {
+            ensureSpace(height + 10);
 
-            if (value == null) {
-                value = "";
-            }
-
-            int contentWidth =
-                    PAGE_WIDTH - LEFT - RIGHT;
-
-            StaticLayout layout;
-
-            if (Build.VERSION.SDK_INT >= 23) {
-
-                layout = StaticLayout.Builder
-                        .obtain(
-                                value,
-                                0,
-                                value.length(),
-                                selectedPaint,
-                                contentWidth
-                        )
-                        .setAlignment(
-                                Layout.Alignment.ALIGN_NORMAL
-                        )
-                        .setTextDirection(
-                                TextDirectionHeuristics.RTL
-                        )
-                        .setLineSpacing(3f, 1.2f)
-                        .setIncludePad(false)
-                        .build();
-
-            } else {
-
-                layout = new StaticLayout(
-                        value,
-                        selectedPaint,
-                        contentWidth,
-                        Layout.Alignment.ALIGN_NORMAL,
-                        1.2f,
-                        3f,
-                        false
-                );
-            }
-
-            int line = 0;
-
-            while (line < layout.getLineCount()) {
-
-                float available =
-                        PAGE_HEIGHT - BOTTOM - currentY;
-
-                if (available < 25) {
-                    newPage();
-                    continue;
-                }
-
-                int firstLine = line;
-
-                float firstTop =
-                        layout.getLineTop(firstLine);
-
-                while (line < layout.getLineCount()) {
-
-                    float usedHeight =
-                            layout.getLineBottom(line)
-                                    - firstTop;
-
-                    if (line > firstLine &&
-                            usedHeight > available) {
-                        break;
-                    }
-
-                    line++;
-                }
-
-                float lastBottom =
-                        layout.getLineBottom(line - 1);
-
-                canvas.save();
-
-                canvas.translate(
-                        LEFT,
-                        currentY - firstTop
-                );
-
-                canvas.clipRect(
-                        0,
-                        firstTop,
-                        contentWidth,
-                        lastBottom
-                );
-
-                layout.draw(canvas);
-
-                canvas.restore();
-
-                currentY += lastBottom - firstTop + 3;
-            }
-
-            currentY += after;
-        }
-
-        // تذييل الصفحة
-        private void drawFooter() {
-
-            Paint line = new Paint(
+            Paint background = new Paint(
                     Paint.ANTI_ALIAS_FLAG
             );
 
-            line.setColor(gold);
-            line.setStrokeWidth(1);
+            background.setColor(backgroundColor);
 
-            canvas.drawLine(
-                    LEFT,
-                    PAGE_HEIGHT - 37,
-                    PAGE_WIDTH - RIGHT,
-                    PAGE_HEIGHT - 37,
-                    line
+            canvas.drawRoundRect(
+                    left,
+                    y,
+                    right,
+                    y + height,
+                    10,
+                    10,
+                    background
             );
 
-            TextPaint footer = new TextPaint(
-                    Paint.ANTI_ALIAS_FLAG
+            canvas.save();
+
+            canvas.translate(
+                    left + 12,
+                    y + (height - labelLayout.getHeight()) / 2
             );
 
-            footer.setColor(grayText);
-            footer.setTextSize(9);
+            labelLayout.draw(canvas);
 
-            footer.setTypeface(
-                    Typeface.create(
-                            "sans-serif",
-                            Typeface.NORMAL
-                    )
+            canvas.restore();
+
+            canvas.save();
+
+            canvas.translate(
+                    right - contentWidth * 0.43f - 12,
+                    y + (height - valueLayout.getHeight()) / 2
             );
 
-            canvas.drawText(
-                    "UstadhPro",
-                    LEFT,
-                    PAGE_HEIGHT - 20,
-                    footer
-            );
+            valueLayout.draw(canvas);
 
-            drawTextRight(
-                    "الصفحة " + pageNumber,
-                    PAGE_WIDTH - RIGHT,
-                    PAGE_HEIGHT - 20,
-                    footer
-            );
+            canvas.restore();
+
+            y += height + 10;
         }
 
-        // إنهاء التقرير وحفظه
+        // حفظ الملف النهائي
         void finish() throws Exception {
 
             if (page != null) {
@@ -1918,11 +2034,10 @@ public class ExportHelper {
                 page = null;
             }
 
-            FileOutputStream output = null;
+            FileOutputStream output =
+                    new FileOutputStream(file);
 
             try {
-
-                output = new FileOutputStream(outputFile);
 
                 document.writeTo(output);
 
@@ -1930,9 +2045,7 @@ public class ExportHelper {
 
             } finally {
 
-                if (output != null) {
-                    output.close();
-                }
+                output.close();
 
                 document.close();
             }
