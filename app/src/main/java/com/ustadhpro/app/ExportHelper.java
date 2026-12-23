@@ -861,11 +861,11 @@ public class ExportHelper {
             writer.endGroupTable();
 
         } catch (Exception e) {
-            writer.noData("تعذر استخراج بيانات الأفواج الجماعية");
-        } finally {
-            if (c != null) {
-                c.close();
-            }
+    writer.section("تعذر استخراج بيانات الأفواج الجماعية");
+} finally {
+    if (c != null) {
+        c.close();
+    }
         }
     }
 
