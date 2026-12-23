@@ -1414,6 +1414,10 @@ public class ExportHelper {
             );
         }
 
+        private void section(String title) {
+    section(title, 1f);
+        }
+        
         // عنوان القسم
         private void section(
                 String title,
