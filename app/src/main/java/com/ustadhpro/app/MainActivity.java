@@ -96,14 +96,14 @@ public class MainActivity extends AppCompatActivity {
     // لوحة التحكم
     private void showDashboard() {
         View home = UstadhHomeBridge.create(
-                this,
-                () -> new SchoolManager(this).showSchools(),
-                this::showSchoolsForIndividual,
-                () -> new ReportsHelper(this).showReports(),
-                this::showExportOptions,
-                this::showBackupOptions,
-                this::showSettings
-        );
+        this,
+        () -> new SchoolManager(this).showSchools(),
+        this::showSearch,
+        () -> new ReportsHelper(this).showReports(),
+        this::showExportOptions,
+        this::showBackupOptions,
+        this::showSettings
+);
 
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
@@ -119,7 +119,10 @@ public class MainActivity extends AppCompatActivity {
                 Toast.LENGTH_SHORT
         ).show();
     }
-
+// البحث الشامل
+private void showSearch() {
+    new SearchManager(this).showSearch();
+}
     // تصدير البيانات
     private void showExportOptions() {
         String[] options = {
