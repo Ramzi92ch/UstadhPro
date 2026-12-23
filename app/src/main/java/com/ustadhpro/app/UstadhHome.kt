@@ -394,6 +394,7 @@ fun UstadhHome(
                     fontWeight = FontWeight.ExtraBold
                 )
 
+                // القسم الرئيسي الوحيد في هذه الواجهة
                 SectionCard(
                     number = "01",
                     symbol = "▦",
@@ -401,33 +402,6 @@ fun UstadhHome(
                     description = "إدارة المؤسسات والأفواج والتلاميذ",
                     accent = RoyalBlue,
                     onClick = onGroupsClick
-                )
-
-                SectionCard(
-                    number = "02",
-                    symbol = "♙",
-                    title = "الحصص الفردية",
-                    description = "إدارة التلاميذ والحصص الفردية",
-                    accent = Purple,
-                    onClick = onStudentsClick
-                )
-
-                SectionCard(
-                    number = "03",
-                    symbol = "⇧",
-                    title = "تصدير البيانات",
-                    description = "تصدير بيانات التطبيق",
-                    accent = Green,
-                    onClick = onExportClick
-                )
-
-                SectionCard(
-                    number = "04",
-                    symbol = "◈",
-                    title = "النسخ الاحتياطي",
-                    description = "حفظ نسخة احتياطية من البيانات",
-                    accent = Orange,
-                    onClick = onBackupClick
                 )
 
                 SuccessBanner()
@@ -1009,7 +983,7 @@ private fun homeNavColors() =
         unselectedTextColor = Color(0xFFB7C2D6),
         indicatorColor = DeepBlue
     )
-    
+
 // ========================================
 // FOOTER
 // ========================================
