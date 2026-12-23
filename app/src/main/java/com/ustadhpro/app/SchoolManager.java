@@ -1,3 +1,4 @@
+Java
 
 package com.ustadhpro.app;
 
@@ -98,10 +99,13 @@ public class SchoolManager {
         if (phone!=null&&!phone.isEmpty()) card.addView(info("☎",phone));
 
         card.addView(separator());
+
         card.addView(actionButton("📚","الحصص الجماعية",blue,
             () -> showLevels(id,name)));
+
         card.addView(actionButton("👤","الحصص الفردية",blue,
             () -> new IndividualManager(activity,id,name).showMenu()));
+
         card.addView(actionButton("💰","الحصيلة المالية للمؤسسة",green,
             () -> showSchoolFinancialSummary(id,name)));
 
@@ -122,73 +126,284 @@ public class SchoolManager {
     }
 
     // =====================================
-    // الحصيلة المالية
+    // الحصيلة المالية للمؤسسة
     // =====================================
 
     private void showSchoolFinancialSummary(long schoolId,String schoolName) {
+        String[] options = {
+            "كل الأوقات",
+            "اختيار فترة محددة"
+        };
+
+        new AlertDialog.Builder(activity)
+            .setTitle("اختيار فترة الحصيلة")
+            .setItems(options,(dialog,which) -> {
+                if(which==0) {
+                    displaySchoolFinancialSummary(
+                        schoolId,schoolName,null,null);
+                } else {
+                    showSchoolFinancialPeriodPicker(schoolId,schoolName);
+                }
+            })
+            .setNegativeButton("إلغاء",null)
+            .show();
+    }
+
+    private void showSchoolFinancialPeriodPicker(
+            long schoolId,String schoolName) {
+
+        final Calendar from=Calendar.getInstance();
+        final Calendar to=Calendar.getInstance();
+
+        LinearLayout box=column();
+        box.setPadding(dp(18),dp(12),dp(18),dp(12));
+
+        TextView fromText=label(
+            "من تاريخ: "+formatDate(from),16,navy,true);
+
+        TextView toText=label(
+            "إلى تاريخ: "+formatDate(to),16,navy,true);
+
+        fromText.setPadding(0,dp(12),0,dp(12));
+        toText.setPadding(0,dp(12),0,dp(12));
+
+        box.addView(actionButton("📅","اختيار تاريخ البداية",blue,
+            () -> chooseDate(from,fromText,"من تاريخ: ")));
+
+        box.addView(fromText);
+
+        box.addView(actionButton("📅","اختيار تاريخ النهاية",blue,
+            () -> chooseDate(to,toText,"إلى تاريخ: ")));
+
+        box.addView(toText);
+
+        new AlertDialog.Builder(activity)
+            .setTitle("تحديد فترة الحصيلة")
+            .setView(box)
+            .setPositiveButton("عرض الحصيلة",(d,w) -> {
+                if(from.after(to)) {
+                    toast("تاريخ البداية يجب أن يسبق تاريخ النهاية");
+                    return;
+                }
+
+                displaySchoolFinancialSummary(
+                    schoolId,schoolName,
+                    formatDate(from),formatDate(to));
+            })
+            .setNegativeButton("إلغاء",null)
+            .show();
+    }
+
+    private void displaySchoolFinancialSummary(
+            long schoolId,String schoolName,
+            String from,String to) {
+
         try {
             SQLiteDatabase db=helper.getReadableDatabase();
+
             String sid=String.valueOf(schoolId);
 
-            double groupDue=queryMoney(db,
-                "SELECT COALESCE(SUM(gs.present_count*gs.price_per_student),0) "+
-                "FROM group_sessions gs INNER JOIN groups_table g ON g.id=gs.group_id "+
-                "WHERE g.school_id=?",new String[]{sid});
+            boolean period=from!=null && to!=null;
 
-            double individualDue=queryMoney(db,
+            String groupCondition=period
+                ? " AND gs.session_date>=? AND gs.session_date<=? "
+                : "";
+
+            String[] groupArgs=period
+                ? new String[]{sid,from,to}
+                : new String[]{sid};
+
+            // مستحقات الحصص الجماعية
+            String groupSql=
+                "SELECT COALESCE(SUM(gs.present_count * gs.price_per_student),0) "+
+                "FROM group_sessions gs "+
+                "INNER JOIN groups_table g ON g.id=gs.group_id "+
+                "WHERE g.school_id=? "+groupCondition;
+
+            double groupDue=queryMoney(db,groupSql,groupArgs);
+
+            // مستحقات الحصص الفردية
+            String individualCondition=period
+                ? " AND ins.session_date>=? AND ins.session_date<=? "
+                : "";
+
+            String individualSql=
                 "SELECT COALESCE(SUM(ins.amount),0) "+
-                "FROM individual_sessions ins INNER JOIN students st ON st.id=ins.student_id "+
-                "WHERE st.school_id=?",new String[]{sid});
+                "FROM individual_sessions ins "+
+                "INNER JOIN students st ON st.id=ins.student_id "+
+                "WHERE st.school_id=? "+individualCondition;
 
-            double groupPaid=queryMoney(db,
-                "SELECT COALESCE(SUM(gp.amount),0) "+
-                "FROM group_payments gp INNER JOIN groups_table g ON g.id=gp.group_id "+
-                "WHERE g.school_id=?",new String[]{sid});
+            String[] individualArgs=period
+                ? new String[]{sid,from,to}
+                : new String[]{sid};
 
-            double individualPaid=queryMoney(db,
-                "SELECT COALESCE(SUM(ip.amount),0) "+
-                "FROM individual_payments ip INNER JOIN students st ON st.id=ip.student_id "+
-                "WHERE st.school_id=?",new String[]{sid});
+            double individualDue=queryMoney(
+                db,individualSql,individualArgs);
 
-            int groupSessions=queryCount(db,
+            double totalDue=groupDue+individualDue;
+
+            // عدد الحصص الجماعية
+            String sessionsSql=
                 "SELECT COUNT(*) FROM group_sessions gs "+
-                "INNER JOIN groups_table g ON g.id=gs.group_id WHERE g.school_id=?",
-                new String[]{sid});
+                "INNER JOIN groups_table g ON g.id=gs.group_id "+
+                "WHERE g.school_id=? "+groupCondition;
 
-            int individualSessions=queryCount(db,
-                "SELECT COUNT(*) FROM individual_sessions ins "+
-                "INNER JOIN students st ON st.id=ins.student_id WHERE st.school_id=?",
-                new String[]{sid});
+            int groupSessions=queryCount(
+                db,sessionsSql,groupArgs);
 
-            double due=groupDue+individualDue;
-            double paid=groupPaid+individualPaid;
-            double remaining=due-paid;
+            // إجمالي الحضور في الحصص الجماعية
+            String attendanceSql=
+                "SELECT COALESCE(SUM(gs.present_count),0) "+
+                "FROM group_sessions gs "+
+                "INNER JOIN groups_table g ON g.id=gs.group_id "+
+                "WHERE g.school_id=? "+groupCondition;
+
+            int totalAttendance=queryCount(
+                db,attendanceSql,groupArgs);
+
+            // =====================================
+            // بناء واجهة التقرير
+            // =====================================
 
             LinearLayout box=column();
-            box.setPadding(dp(16),dp(12),dp(16),dp(12));
+            box.setPadding(dp(16),dp(12),dp(16),dp(16));
             box.setBackgroundColor(bg);
 
-            TextView school=label("🏫  "+schoolName,19,navy,true);
-            school.setPadding(0,dp(8),0,dp(15));
+            TextView school=label(
+                "🏫  "+schoolName,19,navy,true);
+
+            school.setPadding(0,dp(8),0,dp(10));
             box.addView(school);
 
-            addFinancialItem(box,"إجمالي المستحقات",money(due),blue);
-            addFinancialItem(box,"إجمالي المدفوعات",money(paid),green);
-            addFinancialItem(box,remaining>=0?"المبلغ المتبقي":"الدفعات الزائدة",
-                money(Math.abs(remaining)),remaining>0?red:green);
+            TextView periodText=label(
+                period
+                    ? "📅 من "+from+" إلى "+to
+                    : "📅 الحصيلة الإجمالية منذ بداية التسجيل",
+                14,dark,true);
+
+            periodText.setPadding(0,0,0,dp(12));
+            box.addView(periodText);
 
             box.addView(separator());
-            addFinancialItem(box,"مستحقات الحصص الجماعية",money(groupDue),blue);
-            addFinancialItem(box,"مدفوعات الحصص الجماعية",money(groupPaid),green);
-            addFinancialItem(box,"مستحقات الحصص الفردية",money(individualDue),blue);
-            addFinancialItem(box,"مدفوعات الحصص الفردية",money(individualPaid),green);
-            addFinancialItem(box,"عدد الحصص الجماعية",String.valueOf(groupSessions),navy);
-            addFinancialItem(box,"عدد الحصص الفردية",String.valueOf(individualSessions),navy);
+
+            // المستحقات
+            addFinancialItem(
+                box,"إجمالي المستحقات",
+                money(totalDue),blue);
+
+            addFinancialItem(
+                box,"مستحقات الحصص الجماعية",
+                money(groupDue),blue);
+
+            addFinancialItem(
+                box,"مستحقات الحصص الفردية",
+                money(individualDue),blue);
+
+            box.addView(separator());
+
+            // إحصائيات الحصص الجماعية
+            addFinancialItem(
+                box,"عدد الحصص الجماعية",
+                String.valueOf(groupSessions),navy);
+
+            addFinancialItem(
+                box,"إجمالي عدد الحضور",
+                String.valueOf(totalAttendance),green);
+
+            box.addView(separator());
+
+            // =====================================
+            // تفاصيل كل فوج
+            // =====================================
+
+            TextView groupsTitle=label(
+                "👥 تفاصيل الحضور ومداخيل كل فوج",
+                18,navy,true);
+
+            groupsTitle.setGravity(Gravity.RIGHT);
+            groupsTitle.setPadding(0,dp(10),0,dp(10));
+            box.addView(groupsTitle);
+
+            String groupDetailsSql=
+                "SELECT g.id,g.group_name,"+
+                "COALESCE(SUM(gs.present_count),0),"+
+                "COALESCE(SUM(gs.present_count * gs.price_per_student),0) "+
+                "FROM groups_table g "+
+                "LEFT JOIN group_sessions gs ON gs.group_id=g.id "+
+                (period
+                    ? "AND gs.session_date>=? AND gs.session_date<=? "
+                    : "")+
+                "WHERE g.school_id=? "+
+                "GROUP BY g.id,g.group_name "+
+                "ORDER BY g.level,g.group_name";
+
+            String[] detailsArgs=period
+                ? new String[]{from,to,sid}
+                : new String[]{sid};
+
+            Cursor c=db.rawQuery(groupDetailsSql,detailsArgs);
+
+            try {
+                if(c.getCount()==0) {
+                    TextView empty=label(
+                        "لا توجد أفواج مسجلة في هذه المؤسسة",
+                        15,dark,false);
+
+                    empty.setPadding(0,dp(15),0,dp(15));
+                    box.addView(empty);
+                }
+
+                while(c.moveToNext()) {
+                    String groupName=c.getString(1);
+                    int attendance=c.getInt(2);
+                    double income=c.getDouble(3);
+
+                    LinearLayout groupCard=column();
+                    groupCard.setPadding(
+                        dp(13),dp(12),dp(13),dp(12));
+
+                    GradientDrawable shape=new GradientDrawable();
+                    shape.setColor(Color.WHITE);
+                    shape.setCornerRadius(dp(17));
+                    shape.setStroke(dp(1),gold);
+
+                    groupCard.setBackground(shape);
+                    groupCard.setElevation(dp(2));
+
+                    TextView name=label(
+                        "👥  "+groupName,17,navy,true);
+
+                    name.setGravity(Gravity.RIGHT);
+                    groupCard.addView(name);
+
+                    addFinancialItem(
+                        groupCard,
+                        "مجموع الحضور في جميع حصص الفوج",
+                        String.valueOf(attendance),green);
+
+                    addFinancialItem(
+                        groupCard,
+                        "مداخيل الفوج خلال الفترة",
+                        money(income),blue);
+
+                    LinearLayout.LayoutParams p=
+                        new LinearLayout.LayoutParams(-1,-2);
+
+                    p.setMargins(0,dp(6),0,dp(6));
+
+                    box.addView(groupCard,p);
+                }
+
+            } finally {
+                c.close();
+            }
 
             new AlertDialog.Builder(activity)
                 .setTitle("الحصيلة المالية للمؤسسة")
                 .setView(scroll(box))
                 .setPositiveButton("إغلاق",null)
+                .setNeutralButton("تغيير الفترة",(d,w) ->
+                    showSchoolFinancialSummary(schoolId,schoolName))
                 .show();
 
         } catch(Exception e) {
@@ -196,23 +411,37 @@ public class SchoolManager {
         }
     }
 
-    private double queryMoney(SQLiteDatabase db,String sql,String[] args) {
+    private double queryMoney(
+            SQLiteDatabase db,String sql,String[] args) {
+
         Cursor c=db.rawQuery(sql,args);
-        try { return c.moveToFirst()?c.getDouble(0):0; }
-        finally { c.close(); }
+
+        try {
+            return c.moveToFirst()?c.getDouble(0):0;
+        } finally {
+            c.close();
+        }
     }
 
-    private int queryCount(SQLiteDatabase db,String sql,String[] args) {
+    private int queryCount(
+            SQLiteDatabase db,String sql,String[] args) {
+
         Cursor c=db.rawQuery(sql,args);
-        try { return c.moveToFirst()?c.getInt(0):0; }
-        finally { c.close(); }
+
+        try {
+            return c.moveToFirst()?c.getInt(0):0;
+        } finally {
+            c.close();
+        }
     }
 
     private String money(double value) {
         return String.format(Locale.US,"%,.2f دج",value);
     }
 
-    private void addFinancialItem(LinearLayout box,String title,String value,int color) {
+    private void addFinancialItem(
+            LinearLayout box,String title,String value,int color) {
+
         LinearLayout item=column();
         item.setPadding(dp(13),dp(10),dp(13),dp(10));
 
@@ -220,6 +449,7 @@ public class SchoolManager {
         shape.setColor(Color.WHITE);
         shape.setCornerRadius(dp(15));
         shape.setStroke(dp(1),Color.rgb(225,230,240));
+
         item.setBackground(shape);
         item.setElevation(dp(2));
 
@@ -231,7 +461,9 @@ public class SchoolManager {
         v.setGravity(Gravity.RIGHT);
         item.addView(v);
 
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);
+        LinearLayout.LayoutParams p=
+            new LinearLayout.LayoutParams(-1,-2);
+
         p.setMargins(0,dp(5),0,dp(5));
         box.addView(item,p);
     }
@@ -246,7 +478,8 @@ public class SchoolManager {
             String sid=String.valueOf(schoolId);
 
             int groups=queryCount(db,
-                "SELECT COUNT(*) FROM groups_table WHERE school_id=?",new String[]{sid});
+                "SELECT COUNT(*) FROM groups_table WHERE school_id=?",
+                new String[]{sid});
 
             int sessions=queryCount(db,
                 "SELECT COUNT(*) FROM group_sessions gs "+
@@ -269,6 +502,7 @@ public class SchoolManager {
             addFinancialItem(box,"إجمالي الحضور",String.valueOf(attendance),navy);
 
             box.addView(separator());
+
             TextView title=label("📅 حوصلة فترة محددة",18,navy,true);
             title.setPadding(0,dp(10),0,dp(10));
             box.addView(title);
@@ -951,6 +1185,7 @@ public class SchoolManager {
     }
 
     private void toast(String message) {
+
         Toast.makeText(activity,message,Toast.LENGTH_SHORT).show();
     }
 
