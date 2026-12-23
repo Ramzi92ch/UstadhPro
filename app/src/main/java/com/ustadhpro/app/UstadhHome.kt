@@ -3,7 +3,6 @@ package com.ustadhpro.app
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -32,29 +31,30 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-// ========================================
-// COLORS
-// ========================================
+// =====================================================
+// USTADHPRO - COLORS
+// =====================================================
 
 private val Navy = Color(0xFF101B35)
-private val DeepBlue = Color(0xFF172B50)
+private val DeepBlue = Color(0xFF19345F)
 private val RoyalBlue = Color(0xFF326CE5)
-private val SoftBlue = Color(0xFFEAF1FF)
-private val Champagne = Color(0xFFD9B978)
-private val Background = Color(0xFFF5F7FB)
-private val White = Color(0xFFFFFFFF)
+private val Gold = Color(0xFFD9B978)
+private val Background = Color(0xFFF4F6FA)
+private val White = Color.White
 private val Ink = Color(0xFF202D45)
 private val Muted = Color(0xFF8993A5)
 private val BorderColor = Color(0xFFE9EDF4)
 private val Green = Color(0xFF279B83)
+private val Red = Color(0xFFD36A6A)
 private val Purple = Color(0xFF8562C9)
-private val Orange = Color(0xFFC49A51)
 
-// ========================================
-// PERIOD FILTER
-// ========================================
+// =====================================================
+// DATE AND PERIOD
+// =====================================================
 
 private enum class DashboardPeriod(val label: String) {
+    TODAY("اليوم"),
+    WEEK("هذا الأسبوع"),
     MONTH("هذا الشهر"),
     YEAR("هذه السنة"),
     ALL("منذ بداية الاستخدام"),
@@ -66,11 +66,12 @@ private data class DateRange(
     val end: String
 )
 
-private fun todayString(): String {
-    return SimpleDateFormat(
-        "yyyy-MM-dd",
-        Locale.US
-    ).format(Date())
+private fun formatDate(date: Date, pattern: String): String {
+    return SimpleDateFormat(pattern, Locale("ar", "DZ")).format(date)
+}
+
+private fun todayDate(): String {
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 }
 
 private fun getDateRange(
@@ -80,11 +81,31 @@ private fun getDateRange(
 ): DateRange {
 
     val calendar = Calendar.getInstance()
-    val today = todayString()
+    val today = todayDate()
 
     return when (period) {
+
+        DashboardPeriod.TODAY -> {
+            DateRange(today, today)
+        }
+
+        DashboardPeriod.WEEK -> {
+            val day = calendar.get(Calendar.DAY_OF_WEEK)
+            val difference =
+                if (day == Calendar.SUNDAY) 6 else day - Calendar.MONDAY
+
+            calendar.add(Calendar.DAY_OF_MONTH, -difference)
+
+            DateRange(
+                SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                    .format(calendar.time),
+                today
+            )
+        }
+
         DashboardPeriod.MONTH -> {
             calendar.set(Calendar.DAY_OF_MONTH, 1)
+
             DateRange(
                 SimpleDateFormat("yyyy-MM-dd", Locale.US)
                     .format(calendar.time),
@@ -94,6 +115,7 @@ private fun getDateRange(
 
         DashboardPeriod.YEAR -> {
             calendar.set(Calendar.DAY_OF_YEAR, 1)
+
             DateRange(
                 SimpleDateFormat("yyyy-MM-dd", Locale.US)
                     .format(calendar.time),
@@ -111,213 +133,51 @@ private fun getDateRange(
     }
 }
 
-// ========================================
-// DASHBOARD MODELS
-// ========================================
-
-private data class DistributionItem(
-    val label: String,
-    val count: Int
-)
-
-private data class MonthActivity(
-    val label: String,
-    val count: Int
-)
-
-private data class RecentActivity(
-    val title: String,
-    val detail: String,
-    val date: String
-)
+// =====================================================
+// DASHBOARD DATA
+// =====================================================
 
 private data class HomeStats(
     val schools: Int = 0,
     val groups: Int = 0,
     val students: Int = 0,
-
-    // All-time total
-    val lessons: Int = 0,
-
-    // Selected period
+    val totalLessons: Int = 0,
     val periodLessons: Int = 0,
     val newStudents: Int = 0,
     val present: Int = 0,
     val absent: Int = 0,
-
-    val levelDistribution: List<DistributionItem> = emptyList(),
-    val schoolDistribution: List<DistributionItem> = emptyList(),
-    val monthlyActivity: List<MonthActivity> = emptyList(),
-    val recentActivities: List<RecentActivity> = emptyList()
+    val hasError: Boolean = false
 ) {
     val attendanceTotal: Int
         get() = present + absent
 
     val attendanceRate: Int
-        get() = if (attendanceTotal == 0) 0
-        else (present * 100) / attendanceTotal
+        get() = if (attendanceTotal == 0) {
+            0
+        } else {
+            (present * 100) / attendanceTotal
+        }
 }
 
-// ========================================
-// DATABASE HELPERS
-// ========================================
+// =====================================================
+// DATABASE
+// =====================================================
 
-private fun scalar(
+private fun safeScalar(
     db: SQLiteDatabase,
     sql: String,
     args: Array<String> = emptyArray()
-): Int {
-    return db.rawQuery(sql, args).use { cursor ->
-        if (cursor.moveToFirst()) cursor.getInt(0)
-        else 0
-    }
-}
+): Pair<Int, Boolean> {
 
-private fun readDistribution(
-    db: SQLiteDatabase,
-    sql: String
-): List<DistributionItem> {
-
-    val result = mutableListOf<DistributionItem>()
-
-    db.rawQuery(sql, null).use { cursor ->
-        while (cursor.moveToNext()) {
-            result.add(
-                DistributionItem(
-                    label = cursor.getString(0) ?: "غير محدد",
-                    count = cursor.getInt(1)
-                )
-            )
+    return try {
+        val value = db.rawQuery(sql, args).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getInt(0) else 0
         }
+        Pair(value, false)
+    } catch (e: Exception) {
+        Pair(0, true)
     }
-
-    return result
 }
-
-private fun readMonthlyActivity(
-    db: SQLiteDatabase
-): List<MonthActivity> {
-
-    val result = mutableListOf<MonthActivity>()
-    val calendar = Calendar.getInstance()
-    calendar.set(Calendar.DAY_OF_MONTH, 1)
-
-    val monthFormat = SimpleDateFormat("yyyy-MM", Locale.US)
-    val labelFormat = SimpleDateFormat("MM/yy", Locale.US)
-
-    repeat(6) {
-        val start = monthFormat.format(calendar.time)
-
-        val startDate = "$start-01"
-
-        val endCalendar = calendar.clone() as Calendar
-        endCalendar.add(Calendar.MONTH, 1)
-        endCalendar.add(Calendar.DAY_OF_MONTH, -1)
-
-        val endDate = SimpleDateFormat(
-            "yyyy-MM-dd",
-            Locale.US
-        ).format(endCalendar.time)
-
-        val count = scalar(
-            db,
-            """
-            SELECT
-                (SELECT COUNT(*) FROM group_sessions
-                 WHERE session_date BETWEEN ? AND ?)
-                +
-                (SELECT COUNT(*) FROM individual_sessions
-                 WHERE session_date BETWEEN ? AND ?)
-            """.trimIndent(),
-            arrayOf(startDate, endDate, startDate, endDate)
-        )
-
-        result.add(
-            MonthActivity(
-                label = labelFormat.format(calendar.time),
-                count = count
-            )
-        )
-
-        calendar.add(Calendar.MONTH, -1)
-    }
-
-    return result.reversed()
-}
-
-private fun readRecentActivities(
-    db: SQLiteDatabase
-): List<RecentActivity> {
-
-    val result = mutableListOf<RecentActivity>()
-
-    val sql = """
-        SELECT title, detail, created_at
-        FROM (
-            SELECT
-                'إضافة مؤسسة' AS title,
-                name AS detail,
-                created_at
-            FROM schools
-
-            UNION ALL
-
-            SELECT
-                'إضافة فوج' AS title,
-                group_name AS detail,
-                created_at
-            FROM groups_table
-
-            UNION ALL
-
-            SELECT
-                'تسجيل تلميذ' AS title,
-                name AS detail,
-                created_at
-            FROM students
-
-            UNION ALL
-
-            SELECT
-                'حصة جماعية' AS title,
-                group_name AS detail,
-                created_at
-            FROM group_sessions
-            INNER JOIN groups_table
-                ON groups_table.id = group_sessions.group_id
-
-            UNION ALL
-
-            SELECT
-                'حصة فردية' AS title,
-                name AS detail,
-                individual_sessions.created_at
-            FROM individual_sessions
-            INNER JOIN students
-                ON students.id = individual_sessions.student_id
-        )
-        ORDER BY created_at DESC
-        LIMIT 8
-    """.trimIndent()
-
-    db.rawQuery(sql, null).use { cursor ->
-        while (cursor.moveToNext()) {
-            result.add(
-                RecentActivity(
-                    title = cursor.getString(0) ?: "",
-                    detail = cursor.getString(1) ?: "",
-                    date = cursor.getString(2) ?: ""
-                )
-            )
-        }
-    }
-
-    return result
-}
-
-// ========================================
-// LOAD DASHBOARD DATA
-// ========================================
 
 private fun loadHomeStats(
     context: Context,
@@ -325,44 +185,45 @@ private fun loadHomeStats(
 ): HomeStats {
 
     val helper = DatabaseHelper(context)
+    var error = false
 
-    return try {
+    try {
         val db = helper.readableDatabase
 
-        val schools = scalar(
-            db,
+        fun read(
+            sql: String,
+            args: Array<String> = emptyArray()
+        ): Int {
+            val result = safeScalar(db, sql, args)
+            if (result.second) error = true
+            return result.first
+        }
+
+        val schools = read(
             "SELECT COUNT(*) FROM schools"
         )
 
-        val groups = scalar(
-            db,
+        val groups = read(
             "SELECT COUNT(*) FROM groups_table"
         )
 
-        val students = scalar(
-            db,
+        val students = read(
             "SELECT COUNT(*) FROM students"
         )
 
-        // All lessons since first use
-        val totalLessons = scalar(
-            db,
+        val totalLessons = read(
             """
             SELECT
-                (SELECT COUNT(*) FROM group_sessions)
-                +
+                (SELECT COUNT(*) FROM group_sessions) +
                 (SELECT COUNT(*) FROM individual_sessions)
             """.trimIndent()
         )
 
-        // Lessons in selected period
-        val periodLessons = scalar(
-            db,
+        val periodLessons = read(
             """
             SELECT
                 (SELECT COUNT(*) FROM group_sessions
-                 WHERE session_date BETWEEN ? AND ?)
-                +
+                 WHERE session_date BETWEEN ? AND ?) +
                 (SELECT COUNT(*) FROM individual_sessions
                  WHERE session_date BETWEEN ? AND ?)
             """.trimIndent(),
@@ -374,8 +235,7 @@ private fun loadHomeStats(
             )
         )
 
-        val newStudents = scalar(
-            db,
+        val newStudents = read(
             """
             SELECT COUNT(*)
             FROM students
@@ -384,8 +244,7 @@ private fun loadHomeStats(
             arrayOf(range.start, range.end)
         )
 
-        val present = scalar(
-            db,
+        val present = read(
             """
             SELECT COALESCE(SUM(present_count), 0)
             FROM group_sessions
@@ -394,8 +253,7 @@ private fun loadHomeStats(
             arrayOf(range.start, range.end)
         )
 
-        val absent = scalar(
-            db,
+        val absent = read(
             """
             SELECT COALESCE(SUM(absent_count), 0)
             FROM group_sessions
@@ -404,66 +262,28 @@ private fun loadHomeStats(
             arrayOf(range.start, range.end)
         )
 
-        val levelDistribution = readDistribution(
-            db,
-            """
-            SELECT
-                CASE
-                    WHEN level IS NULL OR TRIM(level) = ''
-                    THEN 'غير محدد'
-                    ELSE level
-                END AS level_name,
-                COUNT(*) AS total
-            FROM students
-            GROUP BY level_name
-            ORDER BY total DESC
-            LIMIT 8
-            """.trimIndent()
-        )
-
-        val schoolDistribution = readDistribution(
-            db,
-            """
-            SELECT
-                schools.name,
-                COUNT(students.id) AS total
-            FROM schools
-            LEFT JOIN students
-                ON students.school_id = schools.id
-            GROUP BY schools.id, schools.name
-            ORDER BY total DESC
-            LIMIT 8
-            """.trimIndent()
-        )
-
-        val monthlyActivity = readMonthlyActivity(db)
-        val recentActivities = readRecentActivities(db)
-
-        HomeStats(
+        return HomeStats(
             schools = schools,
             groups = groups,
             students = students,
-            lessons = totalLessons,
+            totalLessons = totalLessons,
             periodLessons = periodLessons,
             newStudents = newStudents,
             present = present,
             absent = absent,
-            levelDistribution = levelDistribution,
-            schoolDistribution = schoolDistribution,
-            monthlyActivity = monthlyActivity,
-            recentActivities = recentActivities
+            hasError = error
         )
 
     } catch (e: Exception) {
-        HomeStats()
+        return HomeStats(hasError = true)
     } finally {
         helper.close()
     }
 }
 
-// ========================================
-// MAIN HOME SCREEN
-// ========================================
+// =====================================================
+// MAIN SCREEN
+// =====================================================
 
 @Composable
 fun UstadhHome(
@@ -484,20 +304,15 @@ fun UstadhHome(
     var customStart by remember { mutableStateOf("") }
     var customEnd by remember { mutableStateOf("") }
 
-    var refreshKey by remember {
-        mutableIntStateOf(0)
-    }
+    var refreshKey by remember { mutableIntStateOf(0) }
+    var showSettings by remember { mutableStateOf(false) }
 
     val dateRange = remember(
         selectedPeriod,
         customStart,
         customEnd
     ) {
-        getDateRange(
-            selectedPeriod,
-            customStart,
-            customEnd
-        )
+        getDateRange(selectedPeriod, customStart, customEnd)
     }
 
     val validRange =
@@ -529,12 +344,16 @@ fun UstadhHome(
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl
     ) {
+
         Scaffold(
             containerColor = Background,
             bottomBar = {
-                HomeNavigationBar(
+                HomeBottomBar(
                     onHomeClick = { refreshKey++ },
-                    onSettingsClick = onSecurityClick
+                    onIndividualClick = onStudentsClick,
+                    onSettingsClick = {
+                        showSettings = true
+                    }
                 )
             }
         ) { padding ->
@@ -545,25 +364,28 @@ fun UstadhHome(
                     .padding(padding)
                     .verticalScroll(rememberScrollState())
                     .padding(
-                        horizontal = 17.dp,
-                        vertical = 15.dp
+                        horizontal = 16.dp,
+                        vertical = 14.dp
                     ),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(17.dp)
             ) {
 
                 HomeHeader()
 
-                DashboardTitle()
+                InstitutionsCard(
+                    schoolsCount = stats.schools,
+                    onClick = onGroupsClick
+                )
 
-                PeriodFilter(
-                    selectedPeriod = selectedPeriod,
-                    onPeriodChange = {
-                        selectedPeriod = it
-                    }
+                SectionTitle("ملخص النشاط التعليمي")
+
+                PeriodSelector(
+                    selected = selectedPeriod,
+                    onSelect = { selectedPeriod = it }
                 )
 
                 if (selectedPeriod == DashboardPeriod.CUSTOM) {
-                    CustomDateFields(
+                    CustomDateInputs(
                         start = customStart,
                         end = customEnd,
                         onStartChange = { customStart = it },
@@ -572,63 +394,36 @@ fun UstadhHome(
 
                     if (!validRange) {
                         Text(
-                            text = "أدخل تاريخين بصيغة yyyy-MM-dd وتأكد من ترتيب التاريخين.",
-                            color = Color(0xFFC34D4D),
+                            "يرجى إدخال تاريخين صحيحين، مع وضع تاريخ البداية قبل تاريخ النهاية.",
+                            color = Red,
                             fontSize = 11.sp
                         )
                     }
                 }
 
-                SectionHeading("الإجماليات منذ بداية الاستخدام")
+                if (stats.hasError) {
+                    ErrorMessage()
+                }
 
-                StatsGrid(stats)
+                StatisticsGrid(stats)
 
-                SectionHeading("النشاط خلال الفترة المحددة")
+                SectionTitle("النشاط خلال الفترة المحددة")
 
-                ActivityCards(stats)
+                PeriodActivityCard(stats)
 
-                SectionHeading("تطور النشاط خلال آخر 6 أشهر")
+                SectionTitle("إحصائيات الحضور")
 
-                MonthlyActivityCard(stats.monthlyActivity)
+                AttendanceCard(stats)
 
-                SectionHeading("توزيع التلاميذ حسب المستوى")
+                Spacer(Modifier.height(5.dp))
 
-                DistributionCard(
-                    title = "التوزيع حسب المستوى الدراسي",
-                    items = stats.levelDistribution,
-                    accent = RoyalBlue
-                )
-
-                SectionHeading("توزيع التلاميذ حسب المؤسسة")
-
-                DistributionCard(
-                    title = "عدد التلاميذ في كل مؤسسة",
-                    items = stats.schoolDistribution,
-                    accent = Green
-                )
-
-                SectionHeading("آخر النشاطات")
-
-                RecentActivitiesCard(stats.recentActivities)
-
-                SectionHeading("الأقسام الرئيسية")
-
-                SectionCard(
-                    number = "01",
-                    symbol = "▦",
-                    title = "إدارة المؤسسات",
-                    description = "إدارة المؤسسات والأفواج والتلاميذ",
-                    accent = RoyalBlue,
-                    onClick = onGroupsClick
-                )
-
-                SuccessBanner()
+                FooterCard()
 
                 Text(
                     "USTADHPRO • SMART EDUCATION MANAGEMENT",
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 7.dp),
+                        .padding(vertical = 5.dp),
                     color = Muted,
                     fontSize = 9.sp,
                     textAlign = TextAlign.Center,
@@ -636,31 +431,327 @@ fun UstadhHome(
                 )
             }
         }
+
+        if (showSettings) {
+            SettingsDialog(
+                onDismiss = { showSettings = false },
+                onReports = {
+                    showSettings = false
+                    onFinanceClick()
+                },
+                onExport = {
+                    showSettings = false
+                    onExportClick()
+                },
+                onBackup = {
+                    showSettings = false
+                    onBackupClick()
+                },
+                onSecurity = {
+                    showSettings = false
+                    onSecurityClick()
+                }
+            )
+        }
     }
 }
 
-// ========================================
-// PERIOD FILTER
-// ========================================
+// =====================================================
+// HEADER
+// =====================================================
 
 @Composable
-private fun PeriodFilter(
-    selectedPeriod: DashboardPeriod,
-    onPeriodChange: (DashboardPeriod) -> Unit
+private fun HomeHeader() {
+
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+
+    val greeting = when {
+        hour < 12 -> "صباح الخير"
+        hour < 18 -> "مساء الخير"
+        else -> "مساء النور"
+    }
+
+    val today = formatDate(
+        Date(),
+        "EEEE، dd MMMM yyyy"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(26.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Navy, DeepBlue, RoyalBlue)
+                )
+            )
+            .border(
+                1.dp,
+                Gold.copy(alpha = 0.55f),
+                RoundedCornerShape(26.dp)
+            )
+            .padding(
+                horizontal = 20.dp,
+                vertical = 21.dp
+            )
+    ) {
+
+        Column(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(White.copy(alpha = 0.12f))
+                        .border(
+                            1.dp,
+                            Gold.copy(alpha = 0.8f),
+                            RoundedCornerShape(15.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "U",
+                        color = Gold,
+                        fontSize = 29.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+
+                Spacer(Modifier.width(12.dp))
+
+                Column {
+                    Text(
+                        "USTADHPRO",
+                        color = White,
+                        fontSize = 23.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 2.sp
+                    )
+
+                    Text(
+                        "SMART EDUCATION MANAGEMENT",
+                        color = Color(0xFFE7D6B5),
+                        fontSize = 8.sp,
+                        letterSpacing = 0.7.sp
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(21.dp))
+
+            Text(
+                greeting,
+                color = Gold,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(5.dp))
+
+            Text(
+                "مرحباً بك في لوحة التحكم",
+                color = White,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+
+            Spacer(Modifier.height(9.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "◷",
+                    color = Gold,
+                    fontSize = 16.sp
+                )
+
+                Spacer(Modifier.width(7.dp))
+
+                Text(
+                    today,
+                    color = Color(0xFFDCE5F4),
+                    fontSize = 11.sp
+                )
+            }
+
+            Spacer(Modifier.height(17.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Gold.copy(alpha = 0.35f))
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            Text(
+                "إدارة أسهل • تنظيم أفضل • نجاح مستمر",
+                color = White.copy(alpha = 0.9f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+// =====================================================
+// INSTITUTIONS CARD
+// =====================================================
+
+@Composable
+private fun InstitutionsCard(
+    schoolsCount: Int,
+    onClick: () -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(23.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = White
+        ),
+        elevation = CardDefaults.cardElevation(3.dp)
+    ) {
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    Gold.copy(alpha = 0.5f),
+                    RoundedCornerShape(23.dp)
+                )
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(White, Color(0xFFF4F7FF))
+                    )
+                )
+                .padding(17.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+
+            Box(
+                modifier = Modifier
+                    .size(57.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(Navy, RoyalBlue)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "▦",
+                    color = Gold,
+                    fontSize = 30.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(Modifier.width(13.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+
+                Text(
+                    "إدارة المؤسسات",
+                    color = Navy,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Spacer(Modifier.height(5.dp))
+
+                Text(
+                    "المؤسسات والأقسام والأفواج والتلاميذ",
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    "الدخول إلى الإدارة  ‹",
+                    color = RoyalBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+
+                Text(
+                    schoolsCount.toString(),
+                    color = RoyalBlue,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Text(
+                    "مؤسسة",
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+}
+
+// =====================================================
+// SECTION TITLE
+// =====================================================
+
+@Composable
+private fun SectionTitle(title: String) {
+    Text(
+        text = title,
+        color = Navy,
+        fontSize = 16.sp,
+        fontWeight = FontWeight.ExtraBold
+    )
+}
+
+// =====================================================
+// PERIOD SELECTOR
+// =====================================================
+
+@Composable
+private fun PeriodSelector(
+    selected: DashboardPeriod,
+    onSelect: (DashboardPeriod) -> Unit
+) {
+
+    var expanded by remember {
+        mutableStateOf(false)
+    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
+
         Text(
             "الفترة الزمنية",
-            color = Ink,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold
+            color = Muted,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold
         )
 
         Box {
+
             OutlinedButton(
                 onClick = { expanded = true },
                 modifier = Modifier.fillMaxWidth(),
@@ -668,15 +759,26 @@ private fun PeriodFilter(
                 colors = ButtonDefaults.outlinedButtonColors(
                     containerColor = White,
                     contentColor = Navy
+                ),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    BorderColor
                 )
             ) {
+
                 Text(
-                    selectedPeriod.label,
+                    selected.label,
                     modifier = Modifier.weight(1f),
                     textAlign = TextAlign.Start,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
                 )
-                Text("⌄", fontSize = 20.sp)
+
+                Text(
+                    "⌄",
+                    color = RoyalBlue,
+                    fontSize = 20.sp
+                )
             }
 
             DropdownMenu(
@@ -684,17 +786,27 @@ private fun PeriodFilter(
                 onDismissRequest = { expanded = false },
                 modifier = Modifier.background(White)
             ) {
+
                 DashboardPeriod.values().forEach { period ->
+
                     DropdownMenuItem(
                         text = {
                             Text(
                                 period.label,
-                                color = if (period == selectedPeriod)
-                                    RoyalBlue else Ink
+                                color = if (period == selected) {
+                                    RoyalBlue
+                                } else {
+                                    Ink
+                                },
+                                fontWeight = if (period == selected) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Normal
+                                }
                             )
                         },
                         onClick = {
-                            onPeriodChange(period)
+                            onSelect(period)
                             expanded = false
                         }
                     )
@@ -704,20 +816,22 @@ private fun PeriodFilter(
     }
 }
 
-// ========================================
-// CUSTOM DATE FIELDS
-// ========================================
+// =====================================================
+// CUSTOM DATE INPUTS
+// =====================================================
 
 @Composable
-private fun CustomDateFields(
+private fun CustomDateInputs(
     start: String,
     end: String,
     onStartChange: (String) -> Unit,
     onEndChange: (String) -> Unit
 ) {
+
     Column(
         verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
+
         OutlinedTextField(
             value = start,
             onValueChange = onStartChange,
@@ -731,7 +845,7 @@ private fun CustomDateFields(
         OutlinedTextField(
             value = end,
             onValueChange = onEndChange,
-           modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
             label = { Text("إلى تاريخ") },
             placeholder = { Text("2026-12-31") },
             singleLine = true,
@@ -740,844 +854,711 @@ private fun CustomDateFields(
     }
 }
 
-// ========================================
-// SECTION HEADING
-// ========================================
+// =====================================================
+// STATISTICS GRID
+// =====================================================
 
 @Composable
-private fun SectionHeading(title: String) {
-    Text(
-        text = title,
-        color = Navy,
-        fontSize = 17.sp,
-        fontWeight = FontWeight.ExtraBold
-    )
-}
+private fun StatisticsGrid(stats: HomeStats) {
 
-// ========================================
-// HEADER
-// ========================================
-
-@Composable
-private fun HomeHeader() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(27.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Navy,
-                        Color(0xFF193768),
-                        RoyalBlue
-                    )
-                )
-            )
-            .border(
-                1.dp,
-                Champagne.copy(alpha = 0.45f),
-                RoundedCornerShape(27.dp)
-            )
-            .padding(
-                horizontal = 20.dp,
-                vertical = 25.dp
-            )
+    Column(
+        verticalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-        Column(
+
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(White.copy(alpha = 0.12f))
-                    .border(
-                        1.dp,
-                        Champagne.copy(alpha = 0.7f),
-                        RoundedCornerShape(16.dp)
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "U",
-                    color = Champagne,
-                    fontSize = 30.sp,
-                    fontWeight = FontWeight.Black
-                )
-            }
 
-            Spacer(Modifier.height(12.dp))
-
-            Text(
-                "USTADHPRO",
-                color = White,
-                fontSize = 29.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 3.sp
+            StatisticCard(
+                title = "المؤسسات",
+                value = stats.schools,
+                symbol = "▦",
+                accent = RoyalBlue,
+                modifier = Modifier.weight(1f)
             )
 
-            Spacer(Modifier.height(7.dp))
+            StatisticCard(
+                title = "الأفواج",
+                value = stats.groups,
+                symbol = "▤",
+                accent = Purple,
+                modifier = Modifier.weight(1f)
+            )
+        }
 
-            Box(
-                Modifier
-                    .width(62.dp)
-                    .height(2.dp)
-                    .clip(CircleShape)
-                    .background(Champagne)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+
+            StatisticCard(
+                title = "التلاميذ",
+                value = stats.students,
+                symbol = "♙",
+                accent = Green,
+                modifier = Modifier.weight(1f)
             )
 
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                "SMART EDUCATION MANAGEMENT",
-                color = Color(0xFFE9D8B4),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                "إدارة ذكية • تنظيم أفضل • نجاح مستمر",
-                color = White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
+            StatisticCard(
+                title = "إجمالي الحصص",
+                value = stats.totalLessons,
+                symbol = "▣",
+                accent = Color(0xFFD39A43),
+                modifier = Modifier.weight(1f)
             )
         }
     }
 }
 
-// ========================================
-// DASHBOARD TITLE
-// ========================================
+// =====================================================
+// SINGLE STATISTIC CARD
+// =====================================================
 
 @Composable
-private fun DashboardTitle() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                "لوحة التحكم التعليمية",
-                color = Navy,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-
-            Text(
-                "متابعة شاملة لنشاطك التعليمي",
-                color = Muted,
-                fontSize = 12.sp
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .size(45.dp)
-                .clip(CircleShape)
-                .background(White)
-                .border(
-                    1.dp,
-                    Champagne.copy(alpha = 0.65f),
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "✦",
-                color = Champagne,
-                fontSize = 24.sp
-            )
-        }
-    }
-}
-
-// ========================================
-// TOTAL STATISTICS
-// ========================================
-
-@Composable
-private fun StatsGrid(stats: HomeStats) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            StatCard(
-                "المؤسسات",
-                stats.schools,
-                "▦",
-                RoyalBlue,
-                Modifier.weight(1f)
-            )
-
-            StatCard(
-                "الأفواج",
-                stats.groups,
-                "♧",
-                Green,
-                Modifier.weight(1f)
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            StatCard(
-                "التلاميذ",
-                stats.students,
-                "♙",
-                Purple,
-                Modifier.weight(1f)
-            )
-
-            StatCard(
-                "إجمالي الحصص",
-                stats.lessons,
-                "◷",
-                Orange,
-                Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-// ========================================
-// PERIOD ACTIVITY
-// ========================================
-
-@Composable
-private fun ActivityCards(stats: HomeStats) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            StatCard(
-                "الحصص المنجزة",
-                stats.periodLessons,
-                "◷",
-                RoyalBlue,
-                Modifier.weight(1f)
-            )
-
-            StatCard(
-                "تسجيلات جديدة",
-                stats.newStudents,
-                "+",
-                Green,
-                Modifier.weight(1f)
-            )
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            StatCard(
-                "الحضور",
-                stats.present,
-                "✓",
-                RoyalBlue,
-                Modifier.weight(1f)
-            )
-
-            StatCard(
-                "الغياب",
-                stats.absent,
-                "−",
-                Orange,
-                Modifier.weight(1f)
-            )
-        }
-
-        StatCard(
-            "نسبة الحضور %",
-            stats.attendanceRate,
-            "%",
-            Purple,
-            Modifier.fillMaxWidth()
-        )
-    }
-}
-
-// ========================================
-// STAT CARD
-// ========================================
-
-@Composable
-private fun StatCard(
+private fun StatisticCard(
     title: String,
     value: Int,
     symbol: String,
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+
     Card(
         modifier = modifier,
+        shape = RoundedCornerShape(19.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = White
+        ),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+
+            Box(
+                modifier = Modifier
+                    .size(39.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(accent.copy(alpha = 0.11f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    symbol,
+                    color = accent,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(Modifier.width(9.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+
+                Text(
+                    title,
+                    color = Muted,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium
+                )
+
+                Spacer(Modifier.height(4.dp))
+
+                Text(
+                    value.toString(),
+                    color = Navy,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+    }
+}
+
+// =====================================================
+// PERIOD ACTIVITY
+// =====================================================
+
+@Composable
+private fun PeriodActivityCard(stats: HomeStats) {
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = White
+        ),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(RoyalBlue.copy(alpha = 0.1f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "◷",
+                        color = RoyalBlue,
+                        fontSize = 23.sp
+                    )
+                }
+
+                Spacer(Modifier.width(11.dp))
+
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+
+                    Text(
+                        "الحصص المنجزة",
+                        color = Navy,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        "خلال الفترة المحددة",
+                        color = Muted,
+                        fontSize = 10.sp
+                    )
+                }
+
+                Text(
+                    stats.periodLessons.toString(),
+                    color = RoyalBlue,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            Spacer(Modifier.height(15.dp))
+
+            Divider(
+                color = BorderColor,
+                thickness = 1.dp
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                Text(
+                    "التلاميذ الجدد",
+                    color = Ink,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Text(
+                    "+ ${stats.newStudents}",
+                    color = Green,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+    }
+}
+
+// =====================================================
+// ATTENDANCE CARD
+// =====================================================
+
+@Composable
+private fun AttendanceCard(stats: HomeStats) {
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(21.dp),
         colors = CardDefaults.cardColors(
             containerColor = White
         ),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    1.dp,
-                    BorderColor,
-                    RoundedCornerShape(21.dp)
-                )
-                .padding(
-                    vertical = 15.dp,
-                    horizontal = 8.dp
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(17.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(accent.copy(alpha = 0.10f)),
-                contentAlignment = Alignment.Center
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically
             ) {
+
+                Column(
+                    modifier = Modifier.weight(1f)
+                ) {
+
+                    Text(
+                        "نسبة الحضور",
+                        color = Navy,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        "حسب حصص الأفواج الجماعية",
+                        color = Muted,
+                        fontSize = 10.sp
+                    )
+                }
+
                 Text(
-                    symbol,
-                    color = accent,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
+                    "${stats.attendanceRate}%",
+                    color = Green,
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(13.dp))
 
-            Text(
-                value.toString(),
-                color = Ink,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(10.dp)
+                    .clip(CircleShape)
+                    .background(Red.copy(alpha = 0.15f))
+            ) {
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(
+                            stats.attendanceRate.coerceIn(0, 100) / 100f
+                        )
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    Green,
+                                    Color(0xFF65B99A)
+                                )
+                            )
+                        )
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+
+                AttendanceItem(
+                    title = "الحاضرون",
+                    count = stats.present,
+                    color = Green,
+                    modifier = Modifier.weight(1f)
+                )
+
+                AttendanceItem(
+                    title = "الغائبون",
+                    count = stats.absent,
+                    color = Red,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (stats.attendanceTotal == 0) {
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    "لا توجد بيانات حضور مسجلة خلال هذه الفترة.",
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+            }
+        }
+    }
+}
+
+// =====================================================
+// ATTENDANCE ITEM
+// =====================================================
+
+@Composable
+private fun AttendanceItem(
+    title: String,
+    count: Int,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(13.dp))
+            .background(color.copy(alpha = 0.08f))
+            .padding(11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+
+        Box(
+            modifier = Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(color)
+        )
+
+        Spacer(Modifier.width(7.dp))
+
+        Column {
 
             Text(
                 title,
                 color = Muted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center
+                fontSize = 10.sp
             )
-        }
-    }
-}
 
-// ========================================
-// MONTHLY ACTIVITY CHART
-// ========================================
-
-@Composable
-private fun MonthlyActivityCard(
-    items: List<MonthActivity>
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = White
-        ),
-        elevation = CardDefaults.cardElevation(2.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    1.dp,
-                    BorderColor,
-                    RoundedCornerShape(22.dp)
-                )
-                .padding(15.dp)
-        ) {
             Text(
-                "عدد الحصص المسجلة شهرياً",
-                color = Ink,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                count.toString(),
+                color = color,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold
             )
-
-            Spacer(Modifier.height(18.dp))
-
-            if (items.isEmpty()) {
-                EmptyDashboardMessage("لا توجد بيانات كافية لعرض الرسم البياني")
-            } else {
-
-                val maxValue = (items.maxOfOrNull { it.count } ?: 0)
-                    .coerceAtLeast(1)
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(145.dp),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    items.forEach { item ->
-
-                        val fraction =
-                            item.count.toFloat() / maxValue.toFloat()
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Bottom
-                        ) {
-                            Text(
-                                item.count.toString(),
-                                color = Ink,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Spacer(Modifier.height(5.dp))
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.65f)
-                                    .height(
-                                        (fraction * 90f)
-                                            .coerceAtLeast(5f)
-                                            .dp
-                                    )
-                                    .clip(
-                                        RoundedCornerShape(
-                                            topStart = 8.dp,
-                                            topEnd = 8.dp
-                                        )
-                                    )
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                RoyalBlue,
-                                                Navy
-                                            )
-                                        )
-                                    )
-                            )
-
-                            Spacer(Modifier.height(7.dp))
-
-                            Text(
-                                item.label,
-                                color = Muted,
-                                fontSize = 9.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
 
-// ========================================
-// STUDENT DISTRIBUTION
-// ========================================
+// =====================================================
+// ERROR MESSAGE
+// =====================================================
 
 @Composable
-private fun DistributionCard(
-    title: String,
-    items: List<DistributionItem>,
-    accent: Color
-) {
+private fun ErrorMessage() {
+
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(13.dp),
         colors = CardDefaults.cardColors(
-            containerColor = White
-        ),
-        elevation = CardDefaults.cardElevation(2.dp)
+            containerColor = Color(0xFFFFF2F0)
+        )
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    1.dp,
-                    BorderColor,
-                    RoundedCornerShape(22.dp)
-                )
-                .padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
-        ) {
-            Text(
-                title,
-                color = Ink,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
 
-            if (items.isEmpty()) {
-                EmptyDashboardMessage("لا توجد بيانات مسجلة حالياً")
-            } else {
-
-                val maxValue = (items.maxOfOrNull { it.count } ?: 0)
-                    .coerceAtLeast(1)
-
-                items.forEach { item ->
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                item.label,
-                                modifier = Modifier.weight(1f),
-                                color = Ink,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-
-                            Text(
-                                item.count.toString(),
-                                color = accent,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
-                                .clip(CircleShape)
-                                .background(Background)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(
-                                        item.count.toFloat() /
-                                            maxValue.toFloat()
-                                    )
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                accent.copy(alpha = 0.65f),
-                                                accent
-                                            )
-                                        )
-                                    )
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ========================================
-// RECENT ACTIVITIES
-// ========================================
-
-@Composable
-private fun RecentActivitiesCard(
-    items: List<RecentActivity>
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = White
-        ),
-        elevation = CardDefaults.cardElevation(2.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    1.dp,
-                    BorderColor,
-                    RoundedCornerShape(22.dp)
-                )
-                .padding(15.dp)
-        ) {
-            if (items.isEmpty()) {
-                EmptyDashboardMessage("لا توجد نشاطات مسجلة حالياً")
-            } else {
-                items.forEachIndexed { index, activity ->
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(SoftBlue),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "•",
-                                color = RoyalBlue,
-                                fontSize = 25.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                        }
-
-                        Spacer(Modifier.width(11.dp))
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                activity.title,
-                                color = Navy,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            Text(
-                                activity.detail,
-                                color = Muted,
-                                fontSize = 11.sp
-                            )
-
-                            Text(
-                                activity.date,
-                                color = Muted,
-                                fontSize = 9.sp
-                            )
-                        }
-                    }
-
-                    if (index != items.lastIndex) {
-                        HorizontalDivider(
-                            color = BorderColor,
-                            thickness = 1.dp
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ========================================
-// EMPTY STATE
-// ========================================
-
-@Composable
-private fun EmptyDashboardMessage(message: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 18.dp),
-        contentAlignment = Alignment.Center
-    ) {
         Text(
-            message,
-            color = Muted,
-            fontSize = 12.sp,
-            textAlign = TextAlign.Center
+            "تعذر قراءة بعض الإحصائيات. تحقق من قاعدة البيانات.",
+            modifier = Modifier.padding(13.dp),
+            color = Red,
+            fontSize = 11.sp
         )
     }
 }
 
-// ========================================
-// SECTION CARD
-// ========================================
+// =====================================================
+// FOOTER
+// =====================================================
 
 @Composable
-private fun SectionCard(
-    number: String,
-    symbol: String,
-    title: String,
-    description: String,
-    accent: Color,
-    onClick: () -> Unit
-) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(23.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = White
-        ),
-        elevation = CardDefaults.cardElevation(2.dp)
+private fun FooterCard() {
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(17.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(Navy, DeepBlue)
+                )
+            )
+            .padding(15.dp)
     ) {
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+
+            Text(
+                "USTADHPRO",
+                color = Gold,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 1.5.sp
+            )
+
+            Spacer(Modifier.height(5.dp))
+
+            Text(
+                "كل شيء منظم في مكان واحد",
+                color = White,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+// =====================================================
+// BOTTOM NAVIGATION
+// =====================================================
+
+@Composable
+private fun HomeBottomBar(
+    onHomeClick: () -> Unit,
+    onIndividualClick: () -> Unit,
+    onSettingsClick: () -> Unit
+) {
+
+    Surface(
+        color = Navy,
+        shadowElevation = 12.dp
+    ) {
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .border(
-                    1.dp,
-                    BorderColor,
-                      RoundedCornerShape(23.dp)
-                )
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(White, Color(0xFFF8FAFE))
-                    )
-                )
-                .padding(16.dp),
+                .navigationBarsPadding()
+                .height(67.dp)
+                .padding(horizontal = 9.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(55.dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Navy, RoyalBlue)
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    symbol,
-                    color = Champagne,
-                    fontSize = 29.sp,
-                    fontWeight = FontWeight.Bold
-                )
+
+            NavigationItem(
+                symbol = "⌂",
+                title = "الرئيسية",
+                selected = true,
+                onClick = onHomeClick
+            )
+
+            NavigationItem(
+                symbol = "♙",
+                title = "الحصص الفردية",
+                selected = false,
+                onClick = onIndividualClick
+            )
+
+            NavigationItem(
+                symbol = "⚙",
+                title = "الإعدادات",
+                selected = false,
+                onClick = onSettingsClick
+            )
+        }
+    }
+}
+
+// =====================================================
+// NAVIGATION ITEM
+// =====================================================
+
+@Composable
+private fun NavigationItem(
+    symbol: String,
+    title: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+
+    Column(
+        modifier = Modifier
+            .clip(RoundedCornerShape(13.dp))
+            .clickable { onClick() }
+            .padding(
+                horizontal = 13.dp,
+                vertical = 6.dp
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+
+        Text(
+            symbol,
+            color = if (selected) Gold else White.copy(alpha = 0.75f),
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold
+        )
+
+        Text(
+            title,
+            color = if (selected) Gold else White.copy(alpha = 0.75f),
+            fontSize = 9.sp,
+            fontWeight = if (selected) {
+                FontWeight.Bold
+            } else {
+                FontWeight.Normal
             }
+        )
+    }
+}
 
-            Spacer(Modifier.width(13.dp))
+// =====================================================
+// SETTINGS DIALOG
+// =====================================================
 
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
+@Composable
+private fun SettingsDialog(
+    onDismiss: () -> Unit,
+    onReports: () -> Unit,
+    onExport: () -> Unit,
+    onBackup: () -> Unit,
+    onSecurity: () -> Unit
+) {
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = White,
+        shape = RoundedCornerShape(24.dp),
+
+        title = {
+            Column {
+
                 Text(
-                    title,
+                    "إعدادات التطبيق",
                     color = Navy,
-                    fontSize = 16.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
 
                 Spacer(Modifier.height(5.dp))
 
                 Text(
-                    description,
+                    "إدارة التقارير والنسخ الاحتياطي والحماية",
                     color = Muted,
-                    fontSize = 11.sp
+                    fontSize = 10.sp
+                )
+            }
+        },
+
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+
+                SettingsAction(
+                    symbol = "▤",
+                    title = "التقارير",
+                    description = "عرض التقارير والإحصائيات",
+                    onClick = onReports
                 )
 
-                Spacer(Modifier.height(8.dp))
+                SettingsAction(
+                    symbol = "⇧",
+                    title = "تصدير البيانات",
+                    description = "حفظ البيانات في ملفات خارجية",
+                    onClick = onExport
+                )
+
+                SettingsAction(
+                    symbol = "▣",
+                    title = "النسخ الاحتياطي",
+                    description = "إنشاء نسخة احتياطية أو استعادتها",
+                    onClick = onBackup
+                )
+
+                SettingsAction(
+                    symbol = "◆",
+                    title = "الحماية ورمز PIN",
+                    description = "إدارة رمز الدخول والحماية",
+                    onClick = onSecurity
+                )
+            }
+        },
+
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    "إغلاق",
+                    color = RoyalBlue,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    )
+}
+
+// =====================================================
+// SETTINGS ACTION
+// =====================================================
+
+@Composable
+private fun SettingsAction(
+    symbol: String,
+    title: String,
+    description: String,
+    onClick: () -> Unit
+) {
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(15.dp),
+        color = Background,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            BorderColor
+        )
+    ) {
+
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(RoyalBlue.copy(alpha = 0.1f)),
+                contentAlignment = Alignment.Center
+            ) {
 
                 Text(
-                    "دخول إلى القسم  ‹",
+                    symbol,
                     color = RoyalBlue,
-                    fontSize = 12.sp,
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
 
+            Spacer(Modifier.width(11.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+
+                Text(
+                    title,
+                    color = Navy,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(Modifier.height(3.dp))
+
+                Text(
+                    description,
+                    color = Muted,
+                    fontSize = 9.sp
+                )
+            }
+
             Text(
-                number,
-                color = accent,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.ExtraBold
+                "‹",
+                color = RoyalBlue,
+                fontSize = 23.sp
             )
         }
-    }
-}
-
-// ========================================
-// BOTTOM NAVIGATION
-// ========================================
-
-@Composable
-private fun HomeNavigationBar(
-    onHomeClick: () -> Unit,
-    onSettingsClick: () -> Unit
-) {
-    NavigationBar(
-        containerColor = Navy,
-        tonalElevation = 0.dp
-    ) {
-        NavigationBarItem(
-            selected = true,
-            onClick = onHomeClick,
-            icon = { Text("⌂", fontSize = 25.sp) },
-            label = { Text("الرئيسية") },
-            colors = homeNavColors()
-        )
-
-        NavigationBarItem(
-            selected = false,
-            onClick = {},
-            icon = { Text("⌕", fontSize = 27.sp) },
-            label = { Text("البحث") },
-            colors = homeNavColors()
-        )
-
-        NavigationBarItem(
-            selected = false,
-            onClick = onSettingsClick,
-            icon = { Text("⚙", fontSize = 22.sp) },
-            label = { Text("الإعدادات") },
-            colors = homeNavColors()
-        )
-    }
-}
-
-@Composable
-private fun homeNavColors() =
-    NavigationBarItemDefaults.colors(
-        selectedIconColor = Champagne,
-        selectedTextColor = Champagne,
-        unselectedIconColor = Color(0xFFB7C2D6),
-        unselectedTextColor = Color(0xFFB7C2D6),
-        indicatorColor = DeepBlue
-    )
-
-// ========================================
-// FOOTER
-// ========================================
-
-@Composable
-private fun SuccessBanner() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                Brush.horizontalGradient(
-                    listOf(Navy, DeepBlue, RoyalBlue)
-                )
-            )
-            .padding(
-                horizontal = 15.dp,
-                vertical = 17.dp
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Text(
-            "✦ UstadhPro",
-            color = Champagne,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-
-        Spacer(Modifier.width(10.dp))
-
-        Text(
-            "إدارة أسهل لمستقبل أفضل",
-            color = White,
-            fontSize = 12.sp
-        )
     }
 }
