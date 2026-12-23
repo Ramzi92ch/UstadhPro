@@ -1197,6 +1197,186 @@ public class SchoolManager {
             .show();
     }
 
+    
+    // =====================================
+    // فتح النتائج من البحث الشامل
+    // =====================================
+
+    public void openSearchSchool(long schoolId) {
+        Cursor c = null;
+        try {
+            c = helper.getReadableDatabase().rawQuery(
+                "SELECT name FROM schools WHERE id=?",
+                new String[]{String.valueOf(schoolId)}
+            );
+
+            if (!c.moveToFirst()) {
+                toast("المؤسسة غير موجودة");
+                return;
+            }
+
+            showLevels(schoolId, c.getString(0));
+
+        } catch (Exception e) {
+            toast("تعذر فتح المؤسسة");
+        } finally {
+            if (c != null) c.close();
+        }
+    }
+
+    public void openSearchLevel(long schoolId, String level) {
+        Cursor c = null;
+        try {
+            c = helper.getReadableDatabase().rawQuery(
+                "SELECT s.name FROM schools s " +
+                "JOIN school_levels l ON l.school_id=s.id " +
+                "WHERE s.id=? AND l.name=?",
+                new String[]{
+                    String.valueOf(schoolId),
+                    level
+                }
+            );
+
+            if (!c.moveToFirst()) {
+                toast("المستوى غير موجود");
+                return;
+            }
+
+            showGroups(schoolId, c.getString(0), level);
+
+        } catch (Exception e) {
+            toast("تعذر فتح المستوى");
+        } finally {
+            if (c != null) c.close();
+        }
+    }
+
+    public void openSearchGroup(long schoolId, long groupId) {
+        Cursor c = null;
+        try {
+            c = helper.getReadableDatabase().rawQuery(
+                "SELECT s.name,g.level,g.group_name " +
+                "FROM groups_table g " +
+                "JOIN schools s ON s.id=g.school_id " +
+                "WHERE g.id=? AND g.school_id=?",
+                new String[]{
+                    String.valueOf(groupId),
+                    String.valueOf(schoolId)
+                }
+            );
+
+            if (!c.moveToFirst()) {
+                toast("الفوج غير موجود");
+                return;
+            }
+
+            String school = c.getString(0);
+            String level = c.getString(1);
+            String name = c.getString(2);
+
+            new GroupManager(activity, schoolId, school, level)
+                .openSearchGroup(groupId, name);
+
+        } catch (Exception e) {
+            toast("تعذر فتح الفوج");
+        } finally {
+            if (c != null) c.close();
+        }
+    }
+
+    public void openSearchGroupSession(
+            long schoolId, long groupId, long sessionId) {
+
+        Cursor c = null;
+        try {
+            c = helper.getReadableDatabase().rawQuery(
+                "SELECT s.name,g.level,g.group_name " +
+                "FROM group_sessions gs " +
+                "JOIN groups_table g ON g.id=gs.group_id " +
+                "JOIN schools s ON s.id=g.school_id " +
+                "WHERE gs.id=? AND gs.group_id=? AND g.school_id=?",
+                new String[]{
+                    String.valueOf(sessionId),
+                    String.valueOf(groupId),
+                    String.valueOf(schoolId)
+                }
+            );
+
+            if (!c.moveToFirst()) {
+                toast("الحصة الجماعية غير موجودة");
+                return;
+            }
+
+            String school = c.getString(0);
+            String level = c.getString(1);
+            String name = c.getString(2);
+
+            new GroupManager(activity, schoolId, school, level)
+                .openSearchSession(groupId, name, sessionId);
+
+        } catch (Exception e) {
+            toast("تعذر فتح الحصة الجماعية");
+        } finally {
+            if (c != null) c.close();
+        }
+    }
+
+    public void openSearchStudent(
+            long schoolId, long studentId) {
+
+        Cursor c = null;
+        try {
+            c = helper.getReadableDatabase().rawQuery(
+                "SELECT name FROM schools WHERE id=?",
+                new String[]{String.valueOf(schoolId)}
+            );
+
+            if (!c.moveToFirst()) {
+                toast("المؤسسة غير موجودة");
+                return;
+            }
+
+            String school = c.getString(0);
+
+            new IndividualManager(activity, schoolId, school)
+                .openSearchStudent(studentId, "");
+
+        } catch (Exception e) {
+            toast("تعذر فتح التلميذ");
+        } finally {
+            if (c != null) c.close();
+        }
+    }
+
+    public void openSearchIndividualSession(
+            long schoolId, long studentId, String studentName,
+            long sessionId) {
+
+        Cursor c = null;
+        try {
+            c = helper.getReadableDatabase().rawQuery(
+                "SELECT name FROM schools WHERE id=?",
+                new String[]{String.valueOf(schoolId)}
+            );
+
+            if (!c.moveToFirst()) {
+                toast("المؤسسة غير موجودة");
+                return;
+            }
+
+            String school = c.getString(0);
+
+            new IndividualManager(activity, schoolId, school)
+                .openSearchSession(studentId, studentName, sessionId);
+
+        } catch (Exception e) {
+            toast("تعذر فتح الحصة الفردية");
+        } finally {
+            if (c != null) c.close();
+        }
+    }
+
+    
     public void showReports() {
         new ReportsHelper(activity).showReports();
     }
