@@ -304,6 +304,98 @@ public class IndividualManager {
         page("إدارة الحصص الفردية", l, null);
     }
 
+    // =========================================
+// فتح تلميذ من نتائج البحث الشامل
+// =========================================
+
+public void openSearchStudent(long id, String name) {
+
+    if (!validSchool()) return;
+
+    if (id <= 0) {
+        toast("معرّف التلميذ غير صحيح");
+        return;
+    }
+
+    Cursor c = null;
+
+    try {
+        c = db().rawQuery(
+                "SELECT id, name FROM students " +
+                "WHERE id=? AND school_id=?",
+                new String[]{
+                        String.valueOf(id),
+                        String.valueOf(schoolId)
+                }
+        );
+
+        if (!c.moveToFirst()) {
+            toast("التلميذ غير موجود في هذه المؤسسة");
+            return;
+        }
+
+        studentId = c.getLong(0);
+        studentName = safe(c.getString(1));
+
+    } finally {
+        if (c != null) c.close();
+    }
+
+    showStudentSessions();
+}
+
+
+// =========================================
+// فتح حصة فردية من نتائج البحث الشامل
+// =========================================
+
+public void openSearchSession(
+        long studentIdValue,
+        String studentNameValue,
+        long sessionId
+) {
+
+    if (!validSchool()) return;
+
+    if (studentIdValue <= 0 || sessionId <= 0) {
+        toast("بيانات الحصة غير صحيحة");
+        return;
+    }
+
+    studentId = studentIdValue;
+    studentName = safe(studentNameValue);
+
+    Cursor c = null;
+
+    try {
+        c = db().rawQuery(
+                "SELECT st.name " +
+                "FROM individual_sessions ins " +
+                "JOIN students st ON st.id=ins.student_id " +
+                "WHERE ins.id=? " +
+                "AND ins.student_id=? " +
+                "AND st.school_id=?",
+                new String[]{
+                        String.valueOf(sessionId),
+                        String.valueOf(studentId),
+                        String.valueOf(schoolId)
+                }
+        );
+
+        if (!c.moveToFirst()) {
+            toast("الحصة غير موجودة في هذه المؤسسة");
+            return;
+        }
+
+        studentName = safe(c.getString(0));
+
+    } finally {
+        if (c != null) c.close();
+    }
+
+    showSessionDetails(sessionId);
+}
+    
     // إضافة تلميذ
     private void addStudent() {
 
