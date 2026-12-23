@@ -999,7 +999,7 @@ public class ExportHelper {
         double remaining =
                 totalDue - totalPaid;
 
-        writer.financialCards(
+        writer.financialSummary(
                 groupIncome,
                 individualIncome,
                 totalDue,
