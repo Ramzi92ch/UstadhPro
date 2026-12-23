@@ -473,10 +473,15 @@ public class ExportHelper {
                 first = false;
             }
 
-            if (first) {
-                writer.title("تقارير المؤسسات");
-                writer.paragraph("لا توجد مؤسسات مسجلة.");
-            }
+                        if (first) {
+                writer.beginReport(
+                        "تقارير المؤسسات",
+                        startDate,
+                        endDate
+                );
+
+                writer.section("لا توجد مؤسسات مسجلة");
+                        }
 
             c.close();
             c = null;
