@@ -591,6 +591,112 @@ public class ExportHelper {
         }
     }
     
+    // عرض خيارات ما بعد التصدير
+    private void showExportActions() {
+
+        if (exportedUris.isEmpty()) return;
+
+        String[] options = {
+                "فتح أول ملف PDF",
+                "مشاركة ملفات PDF",
+                "إغلاق"
+        };
+
+        new AlertDialog.Builder(context)
+                .setTitle("تم حفظ ملفات PDF في Download")
+                .setItems(options, (dialog, which) -> {
+
+                    if (which == 0) {
+                        openFirstPdf();
+                    } else if (which == 1) {
+                        sharePdfs();
+                    }
+                })
+                .show();
+    }
+
+    // فتح أول ملف PDF
+    private void openFirstPdf() {
+
+        if (exportedUris.isEmpty()) return;
+
+        try {
+            Uri uri = exportedUris.get(0);
+
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/pdf");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+
+            context.startActivity(
+                    Intent.createChooser(intent, "فتح ملف PDF")
+            );
+
+        } catch (Exception e) {
+            Toast.makeText(
+                    context,
+                    "تعذر فتح ملف PDF",
+                    Toast.LENGTH_LONG
+            ).show();
+        }
+    }
+
+    // مشاركة ملفات PDF
+    private void sharePdfs() {
+
+        if (exportedUris.isEmpty()) return;
+
+        try {
+            Intent intent;
+
+            if (exportedUris.size() == 1) {
+
+                intent = new Intent(Intent.ACTION_SEND);
+                intent.setType("application/pdf");
+                intent.putExtra(
+                        Intent.EXTRA_STREAM,
+                        exportedUris.get(0)
+                );
+
+            } else {
+
+                intent = new Intent(Intent.ACTION_SEND_MULTIPLE);
+                intent.setType("application/pdf");
+                intent.putParcelableArrayListExtra(
+                        Intent.EXTRA_STREAM,
+                        exportedUris
+                );
+            }
+
+            ClipData clip = ClipData.newUri(
+                    context.getContentResolver(),
+                    "PDF",
+                    exportedUris.get(0)
+            );
+
+            for (int i = 1; i < exportedUris.size(); i++) {
+                clip.addItem(
+                        new ClipData.Item(exportedUris.get(i))
+                );
+            }
+
+            intent.setClipData(clip);
+            intent.addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+            );
+
+            context.startActivity(
+                    Intent.createChooser(intent, "مشاركة ملفات PDF")
+            );
+
+        } catch (Exception e) {
+            Toast.makeText(
+                    context,
+                    "تعذرت مشاركة الملفات",
+                    Toast.LENGTH_LONG
+            ).show();
+        }
+    }
+    
     // إنشاء تقرير المؤسسة
     private void writeSchoolReport(
             PdfWriter writer,
