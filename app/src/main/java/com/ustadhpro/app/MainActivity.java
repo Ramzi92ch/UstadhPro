@@ -96,14 +96,14 @@ public class MainActivity extends AppCompatActivity {
     // لوحة التحكم
     private void showDashboard() {
         View home = UstadhHomeBridge.create(
-        this,
-        () -> new SchoolManager(this).showSchools(),
-        this::showSearch,
-        () -> new ReportsHelper(this).showReports(),
-        this::showExportOptions,
-        this::showBackupOptions,
-        this::showSettings
-);
+                this,
+                () -> new SchoolManager(this).showSchools(),
+                this::showSearch,
+                () -> new ReportsHelper(this).showReports(),
+                this::showExportOptions,
+                this::showBackupOptions,
+                this::showSettings
+        );
 
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
@@ -119,46 +119,16 @@ public class MainActivity extends AppCompatActivity {
                 Toast.LENGTH_SHORT
         ).show();
     }
-// البحث الشامل
-private void showSearch() {
-    new SearchManager(this).showSearch();
-}
-    
-// تصدير البيانات
-private void showExportOptions() {
-    String[] options = {
-            "تصدير ملفات PDF",
-            "تصدير جميع البيانات (CSV)",
-            "تصدير المؤسسات",
-            "تصدير الأفواج",
-            "تصدير التلاميذ",
-            "تصدير الحصص الجماعية",
-            "تصدير مدفوعات الأفواج",
-            "تصدير الحصص الفردية",
-            "تصدير المدفوعات الفردية"
-    };
 
-    new AlertDialog.Builder(this)
-            .setTitle("تصدير البيانات")
-            .setItems(options, (dialog, which) -> {
-                switch (which) {
-                    case 0:
-                        exportHelper.showPdfExportDialog();
-                        break;
-                    case 1: exportHelper.exportAll(); break;
-                    case 2: exportHelper.exportSchools(); break;
-                    case 3: exportHelper.exportGroups(); break;
-                    case 4: exportHelper.exportStudents(); break;
-                    case 5: exportHelper.exportGroupSessions(); break;
-                    case 6: exportHelper.exportGroupPayments(); break;
-                    case 7: exportHelper.exportIndividualSessions(); break;
-                    case 8: exportHelper.exportIndividualPayments(); break;
-                }
-            })
-            .setNegativeButton("إلغاء", null)
-            .show();
-}
+    // البحث الشامل
+    private void showSearch() {
+        new SearchManager(this).showSearch();
+    }
 
+    // تصدير PDF فقط
+    private void showExportOptions() {
+        exportHelper.showPdfExportDialog();
+    }
 
     // النسخ الاحتياطي
     private void showBackupOptions() {
@@ -220,10 +190,12 @@ private void showExportOptions() {
 
         layout.addView(text("الإعدادات", 25, navy, true));
         addSpace(layout, 8);
+
         layout.addView(text(
                 "إدارة إعدادات التطبيق وحمايته",
                 13, Color.GRAY, false
         ));
+
         addSpace(layout, 25);
 
         addSettingCard(layout, "الحماية وقفل PIN",
@@ -234,8 +206,8 @@ private void showExportOptions() {
                 "حفظ البيانات واسترجاعها", "💾", green,
                 this::showBackupOptions);
 
-        addSettingCard(layout, "تصدير البيانات",
-                "تصدير بيانات التطبيق", "📤", purple,
+        addSettingCard(layout, "تصدير ملفات PDF",
+                "إنشاء تقارير PDF وحفظها في الهاتف", "📄", purple,
                 this::showExportOptions);
 
         addSpace(layout, 20);
