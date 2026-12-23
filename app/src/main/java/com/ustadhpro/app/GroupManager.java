@@ -487,7 +487,8 @@ public class GroupManager {
 
         content.addView(table);
 
-        LinearLayout total = vertical(gradient(DARK_BLUE,BLUE,20));
+        LinearLayout total = vertical(Color.WHITE);
+        total.setBackground(gradient(DARK_BLUE, BLUE, 20));
         total.setGravity(Gravity.CENTER);
         total.setPadding(dp(15),dp(18),dp(15),dp(18));
         addCentered(total,"إجمالي مداخيل الحصص",15,Color.WHITE,true,0);
