@@ -1,4 +1,3 @@
-Kotlin
 
 package com.ustadhpro.app
 
