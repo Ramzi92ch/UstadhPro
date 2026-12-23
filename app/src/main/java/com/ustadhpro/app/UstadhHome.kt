@@ -1345,11 +1345,11 @@ private fun HomeBottomBar(
             )
 
             NavigationItem(
-                symbol = "♙",
-                title = "الحصص الفردية",
-                selected = false,
-                onClick = onIndividualClick
-            )
+    symbol = "⌕",
+    title = "البحث",
+    selected = false,
+    onClick = onIndividualClick
+)
 
             NavigationItem(
                 symbol = "⚙",
