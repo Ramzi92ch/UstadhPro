@@ -973,16 +973,29 @@ public class ExportHelper {
                             )
             );
 
-            StaticLayout layout = new StaticLayout(
-                    value,
-                    textPaint,
-                    contentWidth,
-                    Layout.Alignment.ALIGN_NORMAL,
-                    TextDirectionHeuristics.RTL,
-                    1.25f,
-                    4f,
-                    false
-            );
+            
+StaticLayout layout;
+
+if (android.os.Build.VERSION.SDK_INT >= 23) {
+    layout = StaticLayout.Builder
+            .obtain(value, 0, value.length(), textPaint, contentWidth)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+            .setTextDirection(TextDirectionHeuristics.RTL)
+            .setLineSpacing(4f, 1.25f)
+            .setIncludePad(false)
+            .build();
+} else {
+    layout = new StaticLayout(
+            value,
+            textPaint,
+            contentWidth,
+            Layout.Alignment.ALIGN_NORMAL,
+            1.25f,
+            4f,
+            false
+    );
+}
+            
 
             int height = layout.getHeight();
 
