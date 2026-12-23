@@ -924,7 +924,7 @@ public class ExportHelper {
             writer.endIndividualTable();
 
         } catch (Exception e) {
-            writer.noData("تعذر استخراج قائمة التلاميذ");
+            writer.section("تعذر استخراج قائمة التلاميذ");
         } finally {
             if (c != null) {
                 c.close();
