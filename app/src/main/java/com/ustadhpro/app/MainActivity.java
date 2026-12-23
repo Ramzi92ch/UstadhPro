@@ -123,36 +123,42 @@ public class MainActivity extends AppCompatActivity {
 private void showSearch() {
     new SearchManager(this).showSearch();
 }
-    // تصدير البيانات
-    private void showExportOptions() {
-        String[] options = {
-                "تصدير جميع البيانات",
-                "تصدير المؤسسات",
-                "تصدير الأفواج",
-                "تصدير التلاميذ",
-                "تصدير الحصص الجماعية",
-                "تصدير مدفوعات الأفواج",
-                "تصدير الحصص الفردية",
-                "تصدير المدفوعات الفردية"
-        };
+    
+// تصدير البيانات
+private void showExportOptions() {
+    String[] options = {
+            "تصدير ملفات PDF",
+            "تصدير جميع البيانات (CSV)",
+            "تصدير المؤسسات",
+            "تصدير الأفواج",
+            "تصدير التلاميذ",
+            "تصدير الحصص الجماعية",
+            "تصدير مدفوعات الأفواج",
+            "تصدير الحصص الفردية",
+            "تصدير المدفوعات الفردية"
+    };
 
-        new AlertDialog.Builder(this)
-                .setTitle("تصدير البيانات")
-                .setItems(options, (dialog, which) -> {
-                    switch (which) {
-                        case 0: exportHelper.exportAll(); break;
-                        case 1: exportHelper.exportSchools(); break;
-                        case 2: exportHelper.exportGroups(); break;
-                        case 3: exportHelper.exportStudents(); break;
-                        case 4: exportHelper.exportGroupSessions(); break;
-                        case 5: exportHelper.exportGroupPayments(); break;
-                        case 6: exportHelper.exportIndividualSessions(); break;
-                        case 7: exportHelper.exportIndividualPayments(); break;
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
-    }
+    new AlertDialog.Builder(this)
+            .setTitle("تصدير البيانات")
+            .setItems(options, (dialog, which) -> {
+                switch (which) {
+                    case 0:
+                        exportHelper.showPdfExportDialog();
+                        break;
+                    case 1: exportHelper.exportAll(); break;
+                    case 2: exportHelper.exportSchools(); break;
+                    case 3: exportHelper.exportGroups(); break;
+                    case 4: exportHelper.exportStudents(); break;
+                    case 5: exportHelper.exportGroupSessions(); break;
+                    case 6: exportHelper.exportGroupPayments(); break;
+                    case 7: exportHelper.exportIndividualSessions(); break;
+                    case 8: exportHelper.exportIndividualPayments(); break;
+                }
+            })
+            .setNegativeButton("إلغاء", null)
+            .show();
+}
+
 
     // النسخ الاحتياطي
     private void showBackupOptions() {
