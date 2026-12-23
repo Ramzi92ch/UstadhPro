@@ -3,6 +3,8 @@ package com.ustadhpro.app;
 
 import android.app.AlertDialog;
 import android.app.DatePickerDialog;
+import android.content.ContentValues;
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
@@ -10,16 +12,18 @@ import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.Color;
 import android.graphics.pdf.PdfDocument;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Environment;
+import android.provider.MediaStore;
 import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
 import android.view.Gravity;
-import android.view.View;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.RadioGroup;
 import android.widget.RadioButton;
@@ -29,262 +33,66 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.OutputStreamWriter;
-import java.nio.charset.StandardCharsets;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.Locale;
-import java.util.Calendar;
 
 public class ExportHelper {
 
     private final Context context;
-    private final DatabaseHelper databaseHelper;
+    private final DatabaseHelper dbHelper;
 
-    private static final int MODE_ONE = 0;
-    private static final int MODE_EACH = 1;
-    private static final int MODE_ALL = 2;
-
-    private final ArrayList<Long> schoolIds = new ArrayList<>();
-    private final ArrayList<String> schoolNames = new ArrayList<>();
-
-    private String fromDate = "";
-    private String toDate = "";
+    private final ArrayList<Uri> exportedUris = new ArrayList<>();
 
     public ExportHelper(Context context) {
         this.context = context;
-        this.databaseHelper = new DatabaseHelper(context);
+        this.dbHelper = new DatabaseHelper(context);
     }
 
-    // =====================================================
-    // مجلد التصدير
-    // =====================================================
-
-    private File getExportDirectory() throws Exception {
-
-        File base = context.getExternalFilesDir(
-                Environment.DIRECTORY_DOCUMENTS
+    // مجلد الملفات المؤقتة
+    private File getExportDirectory() {
+        File dir = new File(
+                context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),
+                "UstadhProTemp"
         );
 
-        if (base == null) {
-            throw new Exception("مساحة التخزين غير متاحة");
+        if (!dir.exists()) {
+            dir.mkdirs();
         }
 
-        File directory = new File(base, "UstadhPro");
-
-        if (!directory.exists() && !directory.mkdirs()) {
-            throw new Exception("تعذر إنشاء مجلد التصدير");
-        }
-
-        return directory;
+        return dir;
     }
 
-    private String getDateSuffix() {
-        return new SimpleDateFormat(
-                "yyyy-MM-dd_HH-mm-ss",
-                Locale.US
-        ).format(new Date());
-    }
-
-    private String safeFileName(String name) {
-        return name.replaceAll("[\\\\/:*?\"<>|]", "_")
-                .replaceAll("\\s+", "_");
-    }
-
-    // =====================================================
-    // واجهة اختيار التصدير
-    // =====================================================
-
-    public void showPdfExportDialog() {
-
-        try {
-            loadSchools();
-
-            if (schoolIds.isEmpty()) {
-                Toast.makeText(
-                        context,
-                        "لا توجد مؤسسات مسجلة",
-                        Toast.LENGTH_LONG
-                ).show();
-                return;
-            }
-
-            LinearLayout root = new LinearLayout(context);
-            root.setOrientation(LinearLayout.VERTICAL);
-            root.setPadding(35, 20, 35, 10);
-
-            TextView title = new TextView(context);
-            title.setText("إعداد تصدير ملفات PDF");
-            title.setTextSize(19);
-            title.setTypeface(null, Typeface.BOLD);
-            title.setGravity(Gravity.CENTER);
-            root.addView(title);
-
-            TextView modeLabel = new TextView(context);
-            modeLabel.setText("طريقة التصدير:");
-            modeLabel.setTextSize(16);
-            modeLabel.setPadding(0, 25, 0, 8);
-            root.addView(modeLabel);
-
-            RadioGroup modes = new RadioGroup(context);
-            modes.setOrientation(RadioGroup.VERTICAL);
-
-            RadioButton one = new RadioButton(context);
-            one.setText("مؤسسة واحدة في ملف PDF");
-            one.setId(1001);
-
-            RadioButton each = new RadioButton(context);
-            each.setText("كل مؤسسة في ملف PDF مستقل");
-            each.setId(1002);
-
-            RadioButton all = new RadioButton(context);
-            all.setText("جميع المؤسسات في ملف PDF واحد");
-            all.setId(1003);
-
-            modes.addView(one);
-            modes.addView(each);
-            modes.addView(all);
-            modes.check(1001);
-
-            root.addView(modes);
-
-            TextView schoolLabel = new TextView(context);
-            schoolLabel.setText("اختر المؤسسة:");
-            schoolLabel.setTextSize(16);
-            schoolLabel.setPadding(0, 20, 0, 5);
-            root.addView(schoolLabel);
-
-            Spinner schoolSpinner = new Spinner(context);
-
-            ArrayAdapter<String> adapter =
-                    new ArrayAdapter<>(
-                            context,
-                            android.R.layout.simple_spinner_item,
-                            schoolNames
-                    );
-
-            adapter.setDropDownViewResource(
-                    android.R.layout.simple_spinner_dropdown_item
-            );
-
-            schoolSpinner.setAdapter(adapter);
-            root.addView(schoolSpinner);
-
-            TextView dateLabel = new TextView(context);
-            dateLabel.setText("الفترة المطلوبة:");
-            dateLabel.setTextSize(16);
-            dateLabel.setPadding(0, 20, 0, 5);
-            root.addView(dateLabel);
-
-            Button fromButton = new Button(context);
-            Button toButton = new Button(context);
-
-            fromDate = today();
-            toDate = today();
-
-            fromButton.setText("من تاريخ: " + fromDate);
-            toButton.setText("إلى تاريخ: " + toDate);
-
-            root.addView(fromButton);
-            root.addView(toButton);
-
-            fromButton.setOnClickListener(v ->
-                    chooseDate(true, fromButton)
-            );
-
-            toButton.setOnClickListener(v ->
-                    chooseDate(false, toButton)
-            );
-
-            modes.setOnCheckedChangeListener((group, checkedId) -> {
-
-                int visibility = checkedId == 1001
-                        ? View.VISIBLE
-                        : View.GONE;
-
-                schoolLabel.setVisibility(visibility);
-                schoolSpinner.setVisibility(visibility);
-            });
-
-            new AlertDialog.Builder(context)
-                    .setTitle("تصدير PDF")
-                    .setView(root)
-                    .setNegativeButton("إلغاء", null)
-                    .setPositiveButton("إنشاء ملفات PDF", (dialog, which) -> {
-
-                        int selectedMode = modes.getCheckedRadioButtonId();
-
-                        int mode = MODE_ONE;
-
-                        if (selectedMode == 1002) {
-                            mode = MODE_EACH;
-                        } else if (selectedMode == 1003) {
-                            mode = MODE_ALL;
-                        }
-
-                        if (fromDate.compareTo(toDate) > 0) {
-                            Toast.makeText(
-                                    context,
-                                    "تاريخ البداية يجب أن يسبق تاريخ النهاية",
-                                    Toast.LENGTH_LONG
-                            ).show();
-                            return;
-                        }
-
-                        try {
-
-                            if (mode == MODE_ONE) {
-
-                                int position =
-                                        schoolSpinner.getSelectedItemPosition();
-
-                                if (position < 0 || position >= schoolIds.size()) {
-                                    throw new Exception("اختر المؤسسة");
-                                }
-
-                                long id = schoolIds.get(position);
-
-                                exportSchoolPDF(id, fromDate, toDate);
-
-                            } else if (mode == MODE_EACH) {
-
-                                exportEachSchoolPDF(fromDate, toDate);
-
-                            } else {
-
-                                exportAllSchoolsPDF(fromDate, toDate);
-                            }
-
-                        } catch (Exception e) {
-                            showError(e);
-                        }
-                    })
-                    .show();
-
-        } catch (Exception e) {
-            showError(e);
-        }
-    }
-
-    private String today() {
+    // التاريخ الحالي
+    private String getToday() {
         return new SimpleDateFormat(
                 "yyyy-MM-dd",
                 Locale.US
         ).format(new Date());
     }
 
-    private void chooseDate(
-            boolean start,
-            Button button
-    ) {
+    // بداية الشهر
+    private String getMonthStart() {
+        Calendar calendar = Calendar.getInstance();
+        calendar.set(Calendar.DAY_OF_MONTH, 1);
 
+        return new SimpleDateFormat(
+                "yyyy-MM-dd",
+                Locale.US
+        ).format(calendar.getTime());
+    }
+
+    // اختيار التاريخ
+    private void showDatePicker(TextView target) {
         Calendar calendar = Calendar.getInstance();
 
-        DatePickerDialog picker = new DatePickerDialog(
+        new DatePickerDialog(
                 context,
                 (view, year, month, day) -> {
-
                     String value = String.format(
                             Locale.US,
                             "%04d-%02d-%02d",
@@ -293,233 +101,520 @@ public class ExportHelper {
                             day
                     );
 
-                    if (start) {
-                        fromDate = value;
-                        button.setText("من تاريخ: " + value);
-                    } else {
-                        toDate = value;
-                        button.setText("إلى تاريخ: " + value);
-                    }
+                    target.setText(value);
                 },
                 calendar.get(Calendar.YEAR),
                 calendar.get(Calendar.MONTH),
                 calendar.get(Calendar.DAY_OF_MONTH)
-        );
-
-        picker.show();
+        ).show();
     }
 
-    private void loadSchools() {
+    // واجهة خيارات تصدير PDF
+    public void showPdfExportDialog() {
 
-        schoolIds.clear();
-        schoolNames.clear();
+        LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(35, 20, 35, 10);
 
-        SQLiteDatabase db =
-                databaseHelper.getReadableDatabase();
+        RadioGroup radioGroup = new RadioGroup(context);
+        radioGroup.setOrientation(RadioGroup.VERTICAL);
 
-        try (Cursor c = db.rawQuery(
+        RadioButton one = new RadioButton(context);
+        one.setText("تصدير مؤسسة واحدة في ملف PDF");
+        one.setId(1001);
+
+        RadioButton each = new RadioButton(context);
+        each.setText("تصدير كل مؤسسة في ملف مستقل");
+        each.setId(1002);
+
+        RadioButton all = new RadioButton(context);
+        all.setText("تصدير جميع المؤسسات في ملف PDF واحد");
+        all.setId(1003);
+
+        radioGroup.addView(one);
+        radioGroup.addView(each);
+        radioGroup.addView(all);
+
+        one.setChecked(true);
+        layout.addView(radioGroup);
+
+        TextView schoolLabel = new TextView(context);
+        schoolLabel.setText("اختر المؤسسة:");
+        schoolLabel.setPadding(0, 15, 0, 5);
+        layout.addView(schoolLabel);
+
+        Spinner schoolSpinner = new Spinner(context);
+
+        ArrayList<String> schoolNames = new ArrayList<>();
+        ArrayList<Long> schoolIds = new ArrayList<>();
+
+        Cursor schools = dbHelper.getReadableDatabase().rawQuery(
                 "SELECT id, name FROM schools ORDER BY name",
                 null
-        )) {
+        );
 
-            while (c.moveToNext()) {
-                schoolIds.add(c.getLong(0));
-                schoolNames.add(c.getString(1));
-            }
+        while (schools.moveToNext()) {
+            schoolIds.add(schools.getLong(0));
+            schoolNames.add(schools.getString(1));
         }
+
+        schools.close();
+
+        if (schoolNames.isEmpty()) {
+            schoolNames.add("لا توجد مؤسسات");
+        }
+
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                context,
+                android.R.layout.simple_spinner_item,
+                schoolNames
+        );
+
+        adapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item
+        );
+
+        schoolSpinner.setAdapter(adapter);
+        layout.addView(schoolSpinner);
+
+        TextView fromLabel = new TextView(context);
+        fromLabel.setText("من تاريخ:");
+        fromLabel.setPadding(0, 15, 0, 5);
+        layout.addView(fromLabel);
+
+        TextView fromDate = new TextView(context);
+        fromDate.setText(getMonthStart());
+        fromDate.setTextSize(16);
+        fromDate.setPadding(10, 12, 10, 12);
+        fromDate.setBackgroundColor(Color.rgb(240, 243, 248));
+        layout.addView(fromDate);
+
+        fromDate.setOnClickListener(v -> showDatePicker(fromDate));
+
+        TextView toLabel = new TextView(context);
+        toLabel.setText("إلى تاريخ:");
+        toLabel.setPadding(0, 15, 0, 5);
+        layout.addView(toLabel);
+
+        TextView toDate = new TextView(context);
+        toDate.setText(getToday());
+        toDate.setTextSize(16);
+        toDate.setPadding(10, 12, 10, 12);
+        toDate.setBackgroundColor(Color.rgb(240, 243, 248));
+        layout.addView(toDate);
+
+        toDate.setOnClickListener(v -> showDatePicker(toDate));
+
+        new AlertDialog.Builder(context)
+                .setTitle("تصدير ملفات PDF")
+                .setView(layout)
+                .setNegativeButton("إلغاء", null)
+                .setPositiveButton("تصدير", (dialog, which) -> {
+
+                    String start = fromDate.getText().toString();
+                    String end = toDate.getText().toString();
+
+                    if (start.compareTo(end) > 0) {
+                        Toast.makeText(
+                                context,
+                                "تاريخ البداية يجب أن يسبق تاريخ النهاية",
+                                Toast.LENGTH_LONG
+                        ).show();
+                        return;
+                    }
+
+                    int selected = radioGroup.getCheckedRadioButtonId();
+
+                    if (selected == 1001) {
+
+                        if (schoolIds.isEmpty()) {
+                            Toast.makeText(
+                                    context,
+                                    "لا توجد مؤسسات",
+                                    Toast.LENGTH_LONG
+                            ).show();
+                            return;
+                        }
+
+                        long schoolId = schoolIds.get(
+                                schoolSpinner.getSelectedItemPosition()
+                        );
+
+                        exportSchoolPDF(schoolId, start, end);
+
+                    } else if (selected == 1002) {
+
+                        exportEachSchoolPDF(start, end);
+
+                    } else {
+
+                        exportAllSchoolsPDF(start, end);
+                    }
+                })
+                .show();
+    }
+    
+    // تنظيف اسم الملف
+    private String safeFileName(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return "School";
+        }
+
+        return value.replaceAll("[\\\\/:*?\"<>|]", "_")
+                .trim()
+                .replace(" ", "_");
     }
 
-    // =====================================================
     // تصدير مؤسسة واحدة
-    // =====================================================
-
     public File exportSchoolPDF(
             long schoolId,
-            String from,
-            String to
-    ) throws Exception {
+            String startDate,
+            String endDate
+    ) {
 
-        PdfWriter writer = new PdfWriter();
+        Cursor c = null;
 
         try {
+            c = dbHelper.getReadableDatabase().rawQuery(
+                    "SELECT name FROM schools WHERE id=?",
+                    new String[]{String.valueOf(schoolId)}
+            );
+
+            if (!c.moveToFirst()) {
+                Toast.makeText(
+                        context,
+                        "المؤسسة غير موجودة",
+                        Toast.LENGTH_LONG
+                ).show();
+                return null;
+            }
+
+            String schoolName = c.getString(0);
+            c.close();
+            c = null;
+
+            String fileName = safeFileName(schoolName)
+                    + "_" + startDate + "_" + endDate + ".pdf";
+
+            File file = new File(getExportDirectory(), fileName);
+
+            PdfWriter writer = new PdfWriter(file);
 
             writeSchoolReport(
                     writer,
                     schoolId,
-                    from,
-                    to
+                    schoolName,
+                    startDate,
+                    endDate
             );
 
-            String schoolName = getSchoolName(schoolId);
+            writer.finish();
 
-            File file = new File(
-                    getExportDirectory(),
-                    safeFileName(schoolName)
-                            + "_" + from
-                            + "_" + to
-                            + "_" + getDateSuffix()
-                            + ".pdf"
-            );
+            Uri uri = saveToDownloads(file, fileName);
 
-            writer.save(file);
+            if (uri == null) {
+                throw new Exception("تعذر حفظ الملف في Download");
+            }
 
-            showSuccess(file);
+            exportedUris.clear();
+            exportedUris.add(uri);
+
+            showExportActions();
 
             return file;
 
+        } catch (Exception e) {
+            showError(e);
+            return null;
+
         } finally {
-            writer.close();
+            if (c != null) c.close();
         }
     }
 
-    // =====================================================
-    // كل مؤسسة في ملف مستقل
-    // =====================================================
-
+    // تصدير كل مؤسسة في ملف مستقل
     public ArrayList<File> exportEachSchoolPDF(
-            String from,
-            String to
-    ) throws Exception {
-
-        loadSchools();
+            String startDate,
+            String endDate
+    ) {
 
         ArrayList<File> files = new ArrayList<>();
+        ArrayList<Uri> savedUris = new ArrayList<>();
 
-        for (int i = 0; i < schoolIds.size(); i++) {
+        Cursor c = null;
 
-            PdfWriter writer = new PdfWriter();
+        try {
+            c = dbHelper.getReadableDatabase().rawQuery(
+                    "SELECT id, name FROM schools ORDER BY name",
+                    null
+            );
 
-            try {
+            while (c.moveToNext()) {
 
-                long id = schoolIds.get(i);
+                long id = c.getLong(0);
+                String name = c.getString(1);
+
+                String fileName = safeFileName(name)
+                        + "_" + startDate + "_" + endDate + ".pdf";
+
+                File file = new File(getExportDirectory(), fileName);
+
+                PdfWriter writer = new PdfWriter(file);
 
                 writeSchoolReport(
                         writer,
                         id,
-                        from,
-                        to
+                        name,
+                        startDate,
+                        endDate
                 );
 
-                File file = new File(
-                        getExportDirectory(),
-                        safeFileName(schoolNames.get(i))
-                                + "_" + from
-                                + "_" + to
-                                + "_" + getDateSuffix()
-                                + ".pdf"
-                );
+                writer.finish();
 
-                writer.save(file);
-                files.add(file);
+                Uri uri = saveToDownloads(file, fileName);
 
-            } finally {
-                writer.close();
+                if (uri != null) {
+                    files.add(file);
+                    savedUris.add(uri);
+                }
             }
-        }
 
-        Toast.makeText(
-                context,
-                "تم إنشاء " + files.size()
-                        + " ملف PDF بنجاح",
-                Toast.LENGTH_LONG
-        ).show();
+            c.close();
+            c = null;
+
+            if (savedUris.isEmpty()) {
+                Toast.makeText(
+                        context,
+                        "لا توجد مؤسسات لتصديرها",
+                        Toast.LENGTH_LONG
+                ).show();
+
+                return files;
+            }
+
+            exportedUris.clear();
+            exportedUris.addAll(savedUris);
+
+            showExportActions();
+
+        } catch (Exception e) {
+            showError(e);
+
+        } finally {
+            if (c != null) c.close();
+        }
 
         return files;
     }
 
-    // =====================================================
-    // جميع المؤسسات في ملف واحد
-    // =====================================================
-
+    // تصدير جميع المؤسسات في ملف PDF واحد
     public File exportAllSchoolsPDF(
-            String from,
-            String to
-    ) throws Exception {
+            String startDate,
+            String endDate
+    ) {
 
-        loadSchools();
+        String fileName = "UstadhPro_All_Schools_"
+                + startDate + "_" + endDate + ".pdf";
 
-        PdfWriter writer = new PdfWriter();
+        File file = new File(getExportDirectory(), fileName);
+
+        Cursor c = null;
 
         try {
+            PdfWriter writer = new PdfWriter(file);
 
-            writer.paragraph(
-                    "التقرير الشامل لجميع المؤسسات",
-                    22,
-                    true
+            c = dbHelper.getReadableDatabase().rawQuery(
+                    "SELECT id, name FROM schools ORDER BY name",
+                    null
             );
 
-            writer.paragraph(
-                    "الفترة: " + from + " إلى " + to,
-                    13,
-                    false
-            );
+            boolean first = true;
 
-            for (long id : schoolIds) {
+            while (c.moveToNext()) {
 
-                writer.newPage();
+                long id = c.getLong(0);
+                String name = c.getString(1);
+
+                if (!first) {
+                    writer.newPage();
+                }
+
+                first = false;
 
                 writeSchoolReport(
                         writer,
                         id,
-                        from,
-                        to
+                        name,
+                        startDate,
+                        endDate
                 );
             }
 
-            File file = new File(
-                    getExportDirectory(),
-                    "جميع_المؤسسات_"
-                            + from + "_" + to
-                            + "_" + getDateSuffix()
-                            + ".pdf"
-            );
+            c.close();
+            c = null;
 
-            writer.save(file);
+            writer.finish();
 
-            showSuccess(file);
+            Uri uri = saveToDownloads(file, fileName);
+
+            if (uri == null) {
+                throw new Exception("تعذر حفظ الملف في Download");
+            }
+
+            exportedUris.clear();
+            exportedUris.add(uri);
+
+            showExportActions();
 
             return file;
 
+        } catch (Exception e) {
+            showError(e);
+            return null;
+
         } finally {
-            writer.close();
+            if (c != null) c.close();
         }
     }
 
-    // =====================================================
-    // تقرير المؤسسة
-    // =====================================================
+    // حفظ الملف في Download الرئيسي
+    private Uri saveToDownloads(
+            File source,
+            String fileName
+    ) throws Exception {
 
+        if (Build.VERSION.SDK_INT >= 29) {
+
+            ContentValues values = new ContentValues();
+
+            values.put(
+                    MediaStore.MediaColumns.DISPLAY_NAME,
+                    fileName
+            );
+
+            values.put(
+                    MediaStore.MediaColumns.MIME_TYPE,
+                    "application/pdf"
+            );
+
+            values.put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS
+            );
+
+            values.put(
+                    MediaStore.MediaColumns.IS_PENDING,
+                    1
+            );
+
+            Uri uri = context.getContentResolver().insert(
+                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    values
+            );
+
+            if (uri == null) {
+                throw new Exception("تعذر إنشاء ملف PDF");
+            }
+
+            try {
+                OutputStream output =
+                        context.getContentResolver().openOutputStream(uri);
+
+                if (output == null) {
+                    throw new Exception("تعذر فتح الملف للحفظ");
+                }
+
+                java.io.FileInputStream input =
+                        new java.io.FileInputStream(source);
+
+                byte[] buffer = new byte[8192];
+                int length;
+
+                while ((length = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, length);
+                }
+
+                input.close();
+                output.flush();
+                output.close();
+
+                ContentValues completed = new ContentValues();
+                completed.put(
+                        MediaStore.MediaColumns.IS_PENDING,
+                        0
+                );
+
+                context.getContentResolver().update(
+                        uri,
+                        completed,
+                        null,
+                        null
+                );
+
+                return uri;
+
+            } catch (Exception e) {
+                context.getContentResolver().delete(uri, null, null);
+                throw e;
+            }
+
+        } else {
+
+            File downloads =
+                    Environment.getExternalStoragePublicDirectory(
+                            Environment.DIRECTORY_DOWNLOADS
+                    );
+
+            if (!downloads.exists() && !downloads.mkdirs()) {
+                throw new Exception("تعذر الوصول إلى مجلد Download");
+            }
+
+            File destination = new File(downloads, fileName);
+
+            java.io.FileInputStream input =
+                    new java.io.FileInputStream(source);
+
+            FileOutputStream output =
+                    new FileOutputStream(destination);
+
+            byte[] buffer = new byte[8192];
+            int length;
+
+            while ((length = input.read(buffer)) != -1) {
+                output.write(buffer, 0, length);
+            }
+
+            input.close();
+            output.close();
+
+            return Uri.fromFile(destination);
+        }
+    }
+    
+    // إنشاء تقرير المؤسسة
     private void writeSchoolReport(
             PdfWriter writer,
             long schoolId,
-            String from,
-            String to
-    ) throws Exception {
+            String schoolName,
+            String startDate,
+            String endDate
+    ) {
 
-        SQLiteDatabase db =
-                databaseHelper.getReadableDatabase();
+        writer.title("تقرير المؤسسة");
 
-        String schoolName = getSchoolName(schoolId);
-
+        writer.paragraph("اسم المؤسسة: " + schoolName);
         writer.paragraph(
-                "تقرير المؤسسة: " + schoolName,
-                21,
-                true
+                "الفترة: من " + startDate + " إلى " + endDate
         );
-
-        writer.paragraph(
-                "الفترة: " + from + " إلى " + to,
-                12,
-                false
-        );
+        writer.paragraph("تاريخ إعداد التقرير: " + getToday());
 
         writer.section("معلومات المؤسسة");
 
         addQuerySection(
                 writer,
-                db,
+                "بيانات المؤسسة",
                 "SELECT name, address, phone, created_at " +
-                "FROM schools WHERE id=?",
+                        "FROM schools WHERE id=?",
                 new String[]{String.valueOf(schoolId)}
         );
 
@@ -527,9 +622,9 @@ public class ExportHelper {
 
         addQuerySection(
                 writer,
-                db,
+                "قائمة المستويات",
                 "SELECT name, created_at FROM school_levels " +
-                "WHERE school_id=? ORDER BY name",
+                        "WHERE school_id=? ORDER BY name",
                 new String[]{String.valueOf(schoolId)}
         );
 
@@ -537,10 +632,10 @@ public class ExportHelper {
 
         addQuerySection(
                 writer,
-                db,
+                "قائمة الأفواج",
                 "SELECT level, group_name, created_at " +
-                "FROM groups_table WHERE school_id=? " +
-                "ORDER BY level, group_name",
+                        "FROM groups_table WHERE school_id=? " +
+                        "ORDER BY level, group_name",
                 new String[]{String.valueOf(schoolId)}
         );
 
@@ -548,122 +643,120 @@ public class ExportHelper {
 
         addQuerySection(
                 writer,
-                db,
+                "قائمة التلاميذ",
                 "SELECT name, phone, guardian_phone, level, " +
-                "session_price, notes " +
-                "FROM students WHERE school_id=? ORDER BY name",
+                        "session_price, notes " +
+                        "FROM students WHERE school_id=? ORDER BY name",
                 new String[]{String.valueOf(schoolId)}
         );
 
-        writer.section("حصص الأفواج خلال الفترة");
+        writer.section("الحصص الجماعية");
 
         addQuerySection(
                 writer,
-                db,
-                "SELECT g.group_name, g.level, s.session_number, " +
-                "s.session_date, s.start_time, s.end_time, " +
-                "s.present_count, s.absent_count, " +
-                "s.price_per_student, s.notes " +
-                "FROM group_sessions s " +
-                "JOIN groups_table g ON g.id=s.group_id " +
-                "WHERE g.school_id=? " +
-                "AND date(s.session_date) BETWEEN date(?) AND date(?) " +
-                "ORDER BY s.session_date, g.group_name",
+                "الحصص الجماعية خلال الفترة",
+                "SELECT g.group_name, gs.session_number, " +
+                        "gs.session_date, gs.start_time, gs.end_time, " +
+                        "gs.present_count, gs.absent_count, " +
+                        "gs.price_per_student, gs.notes " +
+                        "FROM group_sessions gs " +
+                        "INNER JOIN groups_table g ON g.id=gs.group_id " +
+                        "WHERE g.school_id=? " +
+                        "AND gs.session_date BETWEEN ? AND ? " +
+                        "ORDER BY gs.session_date",
                 new String[]{
                         String.valueOf(schoolId),
-                        from,
-                        to
+                        startDate,
+                        endDate
                 }
         );
 
-        writer.section("مدفوعات الأفواج خلال الفترة");
+        writer.section("مدفوعات الأفواج");
 
         addQuerySection(
                 writer,
-                db,
-                "SELECT g.group_name, g.level, p.amount, " +
-                "p.payment_date, p.notes " +
-                "FROM group_payments p " +
-                "JOIN groups_table g ON g.id=p.group_id " +
-                "WHERE g.school_id=? " +
-                "AND date(p.payment_date) BETWEEN date(?) AND date(?) " +
-                "ORDER BY p.payment_date",
+                "مدفوعات الأفواج خلال الفترة",
+                "SELECT g.group_name, gp.amount, " +
+                        "gp.payment_date, gp.notes " +
+                        "FROM group_payments gp " +
+                        "INNER JOIN groups_table g ON g.id=gp.group_id " +
+                        "WHERE g.school_id=? " +
+                        "AND gp.payment_date BETWEEN ? AND ? " +
+                        "ORDER BY gp.payment_date",
                 new String[]{
                         String.valueOf(schoolId),
-                        from,
-                        to
+                        startDate,
+                        endDate
                 }
         );
 
-        writer.section("الحصص الفردية خلال الفترة");
+        writer.section("الحصص الفردية");
 
         addQuerySection(
                 writer,
-                db,
-                "SELECT st.name, s.session_number, s.session_date, " +
-                "s.start_time, s.end_time, s.amount, s.notes " +
-                "FROM individual_sessions s " +
-                "JOIN students st ON st.id=s.student_id " +
-                "WHERE st.school_id=? " +
-                "AND date(s.session_date) BETWEEN date(?) AND date(?) " +
-                "ORDER BY s.session_date, st.name",
+                "الحصص الفردية خلال الفترة",
+                "SELECT s.name, i.session_number, i.session_date, " +
+                        "i.start_time, i.end_time, i.amount, i.notes " +
+                        "FROM individual_sessions i " +
+                        "INNER JOIN students s ON s.id=i.student_id " +
+                        "WHERE s.school_id=? " +
+                        "AND i.session_date BETWEEN ? AND ? " +
+                        "ORDER BY i.session_date",
                 new String[]{
                         String.valueOf(schoolId),
-                        from,
-                        to
+                        startDate,
+                        endDate
                 }
         );
 
-        writer.section("مدفوعات الحصص الفردية خلال الفترة");
+        writer.section("المدفوعات الفردية");
 
         addQuerySection(
                 writer,
-                db,
-                "SELECT st.name, p.amount, p.payment_date, p.notes " +
-                "FROM individual_payments p " +
-                "JOIN students st ON st.id=p.student_id " +
-                "WHERE st.school_id=? " +
-                "AND date(p.payment_date) BETWEEN date(?) AND date(?) " +
-                "ORDER BY p.payment_date",
+                "المدفوعات الفردية خلال الفترة",
+                "SELECT s.name, ip.amount, ip.payment_date, ip.notes " +
+                        "FROM individual_payments ip " +
+                        "INNER JOIN students s ON s.id=ip.student_id " +
+                        "WHERE s.school_id=? " +
+                        "AND ip.payment_date BETWEEN ? AND ? " +
+                        "ORDER BY ip.payment_date",
                 new String[]{
                         String.valueOf(schoolId),
-                        from,
-                        to
+                        startDate,
+                        endDate
                 }
         );
 
-        writer.section("الحصيلة المالية للفترة");
+        writer.section("الحصيلة المالية");
 
         addFinancialSummary(
                 writer,
-                db,
                 schoolId,
-                from,
-                to
+                startDate,
+                endDate
         );
     }
 
-    // =====================================================
-    // عرض نتائج SQL
-    // =====================================================
-
+    // عرض بيانات الاستعلام في التقرير
     private void addQuerySection(
             PdfWriter writer,
-            SQLiteDatabase db,
+            String title,
             String sql,
             String[] args
-    ) throws Exception {
+    ) {
 
-        try (Cursor cursor = db.rawQuery(sql, args)) {
+        writer.paragraph(title);
+
+        Cursor cursor = null;
+
+        try {
+            cursor = dbHelper.getReadableDatabase().rawQuery(
+                    sql,
+                    args
+            );
 
             if (cursor.getCount() == 0) {
-
-                writer.paragraph(
-                        "لا توجد بيانات خلال هذه الفترة.",
-                        11,
-                        false
-                );
-
+                writer.paragraph("لا توجد بيانات خلال هذه الفترة.");
                 return;
             }
 
@@ -674,594 +767,518 @@ public class ExportHelper {
                 for (int i = 0; i < cursor.getColumnCount(); i++) {
 
                     if (i > 0) {
-                        row.append("   |   ");
+                        row.append(" | ");
                     }
 
-                    row.append(cursor.getColumnName(i));
-                    row.append(": ");
+                    String column = cursor.getColumnName(i);
 
-                    if (!cursor.isNull(i)) {
-                        row.append(cursor.getString(i));
-                    } else {
-                        row.append("-");
-                    }
+                    String value = cursor.isNull(i)
+                            ? "-"
+                            : cursor.getString(i);
+
+                    row.append(column)
+                            .append(": ")
+                            .append(value);
                 }
 
-                writer.paragraph(
-                        row.toString(),
-                        10,
-                        false
-                );
+                writer.paragraph(row.toString());
+            }
+
+        } catch (Exception e) {
+
+            writer.paragraph(
+                    "تعذر عرض هذا القسم: " + e.getMessage()
+            );
+
+        } finally {
+
+            if (cursor != null) {
+                cursor.close();
             }
         }
     }
 
-    // =====================================================
-    // الحصيلة المالية
-    // =====================================================
-
+    // الحصيلة المالية للمؤسسة
     private void addFinancialSummary(
             PdfWriter writer,
-            SQLiteDatabase db,
             long schoolId,
-            String from,
-            String to
+            String startDate,
+            String endDate
     ) {
 
-        double groupDue = scalar(
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
+
+        // مستحقات الحصص الجماعية
+        double groupDue = getScalar(
                 db,
-                "SELECT COALESCE(SUM(s.present_count * s.price_per_student),0) " +
-                "FROM group_sessions s " +
-                "JOIN groups_table g ON g.id=s.group_id " +
-                "WHERE g.school_id=? " +
-                "AND date(s.session_date) BETWEEN date(?) AND date(?)",
-                new String[]{
-                        String.valueOf(schoolId),
-                        from,
-                        to
-                }
+                "SELECT COALESCE(SUM(gs.present_count * " +
+                        "gs.price_per_student),0) " +
+                        "FROM group_sessions gs " +
+                        "INNER JOIN groups_table g ON g.id=gs.group_id " +
+                        "WHERE g.school_id=? " +
+                        "AND gs.session_date BETWEEN ? AND ?",
+                schoolId,
+                startDate,
+                endDate
         );
 
-        double groupPaid = scalar(
+        // مستحقات الحصص الفردية
+        double individualDue = getScalar(
                 db,
-                "SELECT COALESCE(SUM(p.amount),0) " +
-                "FROM group_payments p " +
-                "JOIN groups_table g ON g.id=p.group_id " +
-                "WHERE g.school_id=? " +
-                "AND date(p.payment_date) BETWEEN date(?) AND date(?)",
-                new String[]{
-                        String.valueOf(schoolId),
-                        from,
-                        to
-                }
+                "SELECT COALESCE(SUM(i.amount),0) " +
+                        "FROM individual_sessions i " +
+                        "INNER JOIN students s ON s.id=i.student_id " +
+                        "WHERE s.school_id=? " +
+                        "AND i.session_date BETWEEN ? AND ?",
+                schoolId,
+                startDate,
+                endDate
         );
 
-        double individualDue = scalar(
+        // المدفوعات الجماعية
+        double groupPaid = getScalar(
                 db,
-                "SELECT COALESCE(SUM(s.amount),0) " +
-                "FROM individual_sessions s " +
-                "JOIN students st ON st.id=s.student_id " +
-                "WHERE st.school_id=? " +
-                "AND date(s.session_date) BETWEEN date(?) AND date(?)",
-                new String[]{
-                        String.valueOf(schoolId),
-                        from,
-                        to
-                }
+                "SELECT COALESCE(SUM(gp.amount),0) " +
+                        "FROM group_payments gp " +
+                        "INNER JOIN groups_table g ON g.id=gp.group_id " +
+                        "WHERE g.school_id=? " +
+                        "AND gp.payment_date BETWEEN ? AND ?",
+                schoolId,
+                startDate,
+                endDate
         );
 
-        double individualPaid = scalar(
+        // المدفوعات الفردية
+        double individualPaid = getScalar(
                 db,
-                "SELECT COALESCE(SUM(p.amount),0) " +
-                "FROM individual_payments p " +
-                "JOIN students st ON st.id=p.student_id " +
-                "WHERE st.school_id=? " +
-                "AND date(p.payment_date) BETWEEN date(?) AND date(?)",
-                new String[]{
-                        String.valueOf(schoolId),
-                        from,
-                        to
-                }
+                "SELECT COALESCE(SUM(ip.amount),0) " +
+                        "FROM individual_payments ip " +
+                        "INNER JOIN students s ON s.id=ip.student_id " +
+                        "WHERE s.school_id=? " +
+                        "AND ip.payment_date BETWEEN ? AND ?",
+                schoolId,
+                startDate,
+                endDate
+        );
+
+        double totalDue = groupDue + individualDue;
+        double totalPaid = groupPaid + individualPaid;
+        double remaining = totalDue - totalPaid;
+
+        writer.paragraph(
+                "مستحقات الحصص الجماعية: " + money(groupDue)
         );
 
         writer.paragraph(
-                "مستحقات الأفواج: " + money(groupDue),
-                12,
-                false
+                "مستحقات الحصص الفردية: " + money(individualDue)
         );
 
         writer.paragraph(
-                "مدفوعات الأفواج: " + money(groupPaid),
-                12,
-                false
+                "إجمالي المستحقات: " + money(totalDue)
         );
 
         writer.paragraph(
-                "مستحقات الحصص الفردية: " + money(individualDue),
-                12,
-                false
+                "مدفوعات الأفواج: " + money(groupPaid)
         );
 
         writer.paragraph(
-                "مدفوعات الحصص الفردية: " + money(individualPaid),
-                12,
-                false
+                "المدفوعات الفردية: " + money(individualPaid)
         );
 
         writer.paragraph(
-                "إجمالي المستحقات: "
-                        + money(groupDue + individualDue),
-                13,
-                true
+                "إجمالي المدفوعات: " + money(totalPaid)
         );
 
         writer.paragraph(
-                "إجمالي المدفوعات: "
-                        + money(groupPaid + individualPaid),
-                13,
-                true
-        );
-
-        writer.paragraph(
-                "الفرق بين المستحقات والمدفوعات: "
-                        + money(
-                        (groupDue + individualDue)
-                                - (groupPaid + individualPaid)
-                ),
-                13,
-                true
+                "المبلغ المتبقي: " + money(remaining)
         );
     }
 
-    private double scalar(
+    // قراءة قيمة رقمية من قاعدة البيانات
+    private double getScalar(
             SQLiteDatabase db,
             String sql,
-            String[] args
+            long schoolId,
+            String startDate,
+            String endDate
     ) {
 
-        try (Cursor c = db.rawQuery(sql, args)) {
+        Cursor c = null;
+
+        try {
+            c = db.rawQuery(
+                    sql,
+                    new String[]{
+                            String.valueOf(schoolId),
+                            startDate,
+                            endDate
+                    }
+            );
 
             if (c.moveToFirst()) {
                 return c.getDouble(0);
+            }
+
+        } finally {
+            if (c != null) {
+                c.close();
             }
         }
 
         return 0;
     }
 
+    // تنسيق المبالغ
     private String money(double value) {
-        return String.format(Locale.US, "%.2f", value);
+        return String.format(
+                Locale.US,
+                "%.2f",
+                value
+        );
     }
 
-    private String getSchoolName(long id) {
+    // عرض رسالة الخطأ
+    private void showError(Exception e) {
 
-        SQLiteDatabase db =
-                databaseHelper.getReadableDatabase();
-
-        try (Cursor c = db.rawQuery(
-                "SELECT name FROM schools WHERE id=?",
-                new String[]{String.valueOf(id)}
-        )) {
-
-            if (c.moveToFirst()) {
-                return c.getString(0);
-            }
-        }
-
-        return "المؤسسة";
+        new AlertDialog.Builder(context)
+                .setTitle("تعذر تصدير PDF")
+                .setMessage(
+                        e.getMessage() == null
+                                ? "حدث خطأ أثناء إنشاء التقرير"
+                                : e.getMessage()
+                )
+                .setPositiveButton("حسناً", null)
+                .show();
     }
 
-    // =====================================================
-    // كاتب PDF يدعم العربية وتقسيم الصفحات
-    // =====================================================
-
+    // للتوافق مع MainActivity
+    public void onActivityResult(
+            int requestCode,
+            int resultCode,
+            Intent data
+    ) {
+        // الحفظ يتم مباشرة داخل مجلد Download.
+    }
+    
+    // محرك إنشاء صفحات PDF
     private class PdfWriter {
 
-        private final PdfDocument document =
-                new PdfDocument();
+        private static final int PAGE_WIDTH = 595;
+        private static final int PAGE_HEIGHT = 842;
+
+        private static final int LEFT = 40;
+        private static final int RIGHT = 40;
+        private static final int TOP = 50;
+        private static final int BOTTOM = 55;
+
+        private final PdfDocument document;
+        private final Paint paint;
+        private final TextPaint textPaint;
+        private final File outputFile;
 
         private PdfDocument.Page page;
         private Canvas canvas;
 
         private int pageNumber = 0;
+        private float currentY;
 
-        private float y;
+        PdfWriter(File file) {
 
-        private final int pageWidth = 595;
-        private final int pageHeight = 842;
-        private final int margin = 38;
-        private final int contentWidth =
-                pageWidth - (margin * 2);
+            outputFile = file;
 
-        private final TextPaint textPaint =
-                new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            document = new PdfDocument();
 
-        PdfWriter() {
+            paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(Color.rgb(15, 31, 60));
+
+            textPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+            textPaint.setColor(Color.rgb(35, 43, 55));
+            textPaint.setTextSize(11f);
+            textPaint.setTypeface(
+                    Typeface.create("sans-serif", Typeface.NORMAL)
+            );
+
             startPage();
         }
 
+        // إنشاء صفحة جديدة
         private void startPage() {
 
             pageNumber++;
 
             PdfDocument.PageInfo info =
                     new PdfDocument.PageInfo.Builder(
-                            pageWidth,
-                            pageHeight,
+                            PAGE_WIDTH,
+                            PAGE_HEIGHT,
                             pageNumber
                     ).create();
 
             page = document.startPage(info);
             canvas = page.getCanvas();
 
-            canvas.drawColor(0xFFFFFFFF);
+            canvas.drawColor(Color.WHITE);
 
-            y = 45;
+            Paint header = new Paint(Paint.ANTI_ALIAS_FLAG);
+            header.setColor(Color.rgb(15, 31, 60));
+            header.setTextSize(13);
+            header.setTypeface(
+                    Typeface.create("sans-serif", Typeface.BOLD)
+            );
+
+            canvas.drawText(
+                    "UstadhPro",
+                    LEFT,
+                    28,
+                    header
+            );
 
             Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-            line.setColor(0xFF17345D);
-            line.setStrokeWidth(3);
+            line.setColor(Color.rgb(190, 150, 65));
+            line.setStrokeWidth(1.5f);
 
             canvas.drawLine(
-                    margin,
-                    25,
-                    pageWidth - margin,
-                    25,
+                    LEFT,
+                    36,
+                    PAGE_WIDTH - RIGHT,
+                    36,
                     line
             );
+
+            currentY = TOP;
         }
 
+        // الانتقال إلى صفحة جديدة
         void newPage() {
 
             if (page != null) {
+                drawFooter();
                 document.finishPage(page);
+                page = null;
             }
 
             startPage();
         }
 
-        void section(String title) {
+        // عنوان التقرير
+        void title(String value) {
 
-            if (y > pageHeight - 90) {
-                newPage();
-            }
+            TextPaint titlePaint =
+                    new TextPaint(Paint.ANTI_ALIAS_FLAG);
+
+            titlePaint.setColor(Color.rgb(15, 31, 60));
+            titlePaint.setTextSize(19);
+            titlePaint.setTypeface(
+                    Typeface.create("sans-serif", Typeface.BOLD)
+            );
+
+            paragraph(value, titlePaint, 12);
+        }
+
+        // عنوان القسم
+        void section(String value) {
 
             Paint background =
                     new Paint(Paint.ANTI_ALIAS_FLAG);
 
-            background.setColor(0xFFEAF0F8);
+            background.setColor(Color.rgb(235, 240, 248));
 
-            canvas.drawRoundRect(
-                    margin,
-                    y,
-                    pageWidth - margin,
-                    y + 29,
-                    7,
-                    7,
-                    background
-            );
+            float height = 27;
 
-            y += 5;
-
-            paragraph(title, 15, true);
-
-            y += 5;
-        }
-
-        void paragraph(
-                String value,
-                float size,
-                boolean bold
-        ) {
-
-            if (value == null || value.trim().isEmpty()) {
-                return;
-            }
-
-            textPaint.setTextSize(size);
-            textPaint.setColor(0xFF172B45);
-
-            textPaint.setTypeface(
-                    bold
-                            ? Typeface.create(
-                                    "sans-serif",
-                                    Typeface.BOLD
-                            )
-                            : Typeface.create(
-                                    "sans-serif",
-                                    Typeface.NORMAL
-                            )
-            );
-
-            
-StaticLayout layout;
-
-if (android.os.Build.VERSION.SDK_INT >= 23) {
-    layout = StaticLayout.Builder
-            .obtain(value, 0, value.length(), textPaint, contentWidth)
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-            .setTextDirection(TextDirectionHeuristics.RTL)
-            .setLineSpacing(4f, 1.25f)
-            .setIncludePad(false)
-            .build();
-} else {
-    layout = new StaticLayout(
-            value,
-            textPaint,
-            contentWidth,
-            Layout.Alignment.ALIGN_NORMAL,
-            1.25f,
-            4f,
-            false
-    );
-}
-            
-
-            int height = layout.getHeight();
-
-            if (y + height > pageHeight - 45) {
+            if (currentY + height > PAGE_HEIGHT - BOTTOM) {
                 newPage();
             }
 
-            canvas.save();
+            canvas.drawRoundRect(
+                    LEFT,
+                    currentY,
+                    PAGE_WIDTH - RIGHT,
+                    currentY + height,
+                    5,
+                    5,
+                    background
+            );
 
-            canvas.translate(margin, y);
-            layout.draw(canvas);
+            TextPaint sectionPaint =
+                    new TextPaint(Paint.ANTI_ALIAS_FLAG);
 
-            canvas.restore();
+            sectionPaint.setColor(Color.rgb(15, 31, 60));
+            sectionPaint.setTextSize(13);
+            sectionPaint.setTypeface(
+                    Typeface.create("sans-serif", Typeface.BOLD)
+            );
 
-            y += height + 8;
+            paragraph(value, sectionPaint, 10);
+
+            currentY += 3;
         }
 
-        void save(File file) throws Exception {
+        // فقرة عادية
+        void paragraph(String value) {
+            paragraph(value, textPaint, 7);
+        }
+
+        // رسم النص مع تقسيمه على الصفحات
+        private void paragraph(
+                String value,
+                TextPaint selectedPaint,
+                float after
+        ) {
+
+            if (value == null) {
+                value = "";
+            }
+
+            int contentWidth = PAGE_WIDTH - LEFT - RIGHT;
+
+            StaticLayout layout;
+
+            if (Build.VERSION.SDK_INT >= 23) {
+
+                layout = StaticLayout.Builder
+                        .obtain(
+                                value,
+                                0,
+                                value.length(),
+                                selectedPaint,
+                                contentWidth
+                        )
+                        .setAlignment(
+                                Layout.Alignment.ALIGN_NORMAL
+                        )
+                        .setTextDirection(
+                                TextDirectionHeuristics.RTL
+                        )
+                        .setLineSpacing(4f, 1.25f)
+                        .setIncludePad(false)
+                        .build();
+
+            } else {
+
+                layout = new StaticLayout(
+                        value,
+                        selectedPaint,
+                        contentWidth,
+                        Layout.Alignment.ALIGN_NORMAL,
+                        1.25f,
+                        4f,
+                        false
+                );
+            }
+
+            int line = 0;
+
+            while (line < layout.getLineCount()) {
+
+                if (currentY + 25 > PAGE_HEIGHT - BOTTOM) {
+                    newPage();
+                }
+
+                int firstLine = line;
+
+                float firstTop =
+                        layout.getLineTop(firstLine);
+
+                float available =
+                        PAGE_HEIGHT - BOTTOM - currentY;
+
+                while (line < layout.getLineCount()) {
+
+                    float lineHeight =
+                            layout.getLineBottom(line)
+                                    - layout.getLineTop(line);
+
+                    float usedHeight =
+                            layout.getLineBottom(line) - firstTop;
+
+                    if (line > firstLine &&
+                            usedHeight > available) {
+                        break;
+                    }
+
+                    if (line == firstLine &&
+                            lineHeight > available) {
+                        break;
+                    }
+
+                    line++;
+                }
+
+                if (line == firstLine) {
+                    newPage();
+                    continue;
+                }
+
+                float lastBottom =
+                        layout.getLineBottom(line - 1);
+
+                canvas.save();
+
+                canvas.translate(
+                        LEFT,
+                        currentY - firstTop
+                );
+
+                canvas.clipRect(
+                        0,
+                        firstTop,
+                        contentWidth,
+                        lastBottom
+                );
+
+                layout.draw(canvas);
+
+                canvas.restore();
+
+                currentY += lastBottom - firstTop + 3;
+            }
+
+            currentY += after;
+        }
+
+        // تذييل الصفحة
+        private void drawFooter() {
+
+            Paint footer =
+                    new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            footer.setColor(Color.GRAY);
+            footer.setTextSize(9);
+
+            canvas.drawText(
+                    "UstadhPro - " + pageNumber,
+                    LEFT,
+                    PAGE_HEIGHT - 22,
+                    footer
+            );
+        }
+
+        // إنهاء PDF وكتابته فعلياً في الملف المحدد
+        void finish() throws Exception {
 
             if (page != null) {
+                drawFooter();
                 document.finishPage(page);
                 page = null;
             }
 
-            try (FileOutputStream output =
-                         new FileOutputStream(file)) {
+            FileOutputStream output = null;
+
+            try {
+
+                output = new FileOutputStream(outputFile);
 
                 document.writeTo(output);
+
                 output.flush();
-            }
-        }
 
-        void close() {
-            document.close();
-        }
-    }
+            } finally {
 
-    // =====================================================
-    // وظائف CSV القديمة
-    // =====================================================
-
-    private String escapeCSV(String value) {
-
-        if (value == null) {
-            return "";
-        }
-
-        return "\"" + value.replace("\"", "\"\"") + "\"";
-    }
-
-    public File exportCSV(
-            String title,
-            String[] headers,
-            String[][] rows
-    ) throws Exception {
-
-        File file = new File(
-                getExportDirectory(),
-                safeFileName(title)
-                        + "_" + getDateSuffix()
-                        + ".csv"
-        );
-
-        try (OutputStreamWriter writer =
-                     new OutputStreamWriter(
-                             new FileOutputStream(file),
-                             StandardCharsets.UTF_8
-                     )) {
-
-            writer.write('\uFEFF');
-
-            if (headers != null) {
-
-                for (int i = 0; i < headers.length; i++) {
-
-                    if (i > 0) {
-                        writer.write(",");
-                    }
-
-                    writer.write(escapeCSV(headers[i]));
+                if (output != null) {
+                    output.close();
                 }
 
-                writer.write("\n");
-            }
-
-            if (rows != null) {
-
-                for (String[] row : rows) {
-
-                    for (int i = 0; i < row.length; i++) {
-
-                        if (i > 0) {
-                            writer.write(",");
-                        }
-
-                        writer.write(escapeCSV(row[i]));
-                    }
-
-                    writer.write("\n");
-                }
+                document.close();
             }
         }
-
-        return file;
-    }
-
-    private File exportTable(
-            String title,
-            String table
-    ) throws Exception {
-
-        SQLiteDatabase db =
-                databaseHelper.getReadableDatabase();
-
-        Cursor cursor = db.rawQuery(
-                "SELECT * FROM " + table,
-                null
-        );
-
-        try {
-
-            int count = cursor.getColumnCount();
-
-            String[] headers = new String[count];
-
-            for (int i = 0; i < count; i++) {
-                headers[i] = cursor.getColumnName(i);
-            }
-
-            ArrayList<String[]> rows =
-                    new ArrayList<>();
-
-            while (cursor.moveToNext()) {
-
-                String[] row = new String[count];
-
-                for (int i = 0; i < count; i++) {
-
-                    row[i] = cursor.isNull(i)
-                            ? ""
-                            : cursor.getString(i);
-                }
-
-                rows.add(row);
-            }
-
-            return exportCSV(
-                    title,
-                    headers,
-                    rows.toArray(new String[0][])
-            );
-
-        } finally {
-            cursor.close();
-        }
-    }
-
-    private void exportSafely(
-            String title,
-            String table
-    ) {
-
-        try {
-
-            File file = exportTable(title, table);
-
-            Toast.makeText(
-                    context,
-                    "تم التصدير بنجاح:\n"
-                            + file.getAbsolutePath(),
-                    Toast.LENGTH_LONG
-            ).show();
-
-        } catch (Exception e) {
-            showError(e);
-        }
-    }
-
-    public void exportAll() {
-
-        try {
-
-            String[] tables = {
-                    "schools",
-                    "school_levels",
-                    "groups_table",
-                    "students",
-                    "group_students",
-                    "group_sessions",
-                    "group_payments",
-                    "individual_sessions",
-                    "individual_payments"
-            };
-
-            for (String table : tables) {
-                exportTable(table, table);
-            }
-
-            Toast.makeText(
-                    context,
-                    "تم تصدير جميع البيانات بنجاح",
-                    Toast.LENGTH_LONG
-            ).show();
-
-        } catch (Exception e) {
-            showError(e);
-        }
-    }
-
-    public void exportSchools() {
-        exportSafely("المؤسسات", "schools");
-    }
-
-    public void exportGroups() {
-        exportSafely("الأفواج", "groups_table");
-    }
-
-    public void exportStudents() {
-        exportSafely("التلاميذ", "students");
-    }
-
-    public void exportGroupSessions() {
-        exportSafely("حصص_الأفواج", "group_sessions");
-    }
-
-    public void exportGroupPayments() {
-        exportSafely("مدفوعات_الأفواج", "group_payments");
-    }
-
-    public void exportIndividualSessions() {
-        exportSafely("الحصص_الفردية", "individual_sessions");
-    }
-
-    public void exportIndividualPayments() {
-        exportSafely("مدفوعات_التلاميذ", "individual_payments");
-    }
-
-    public void onActivityResult(
-            int requestCode,
-            int resultCode,
-            Intent data
-    ) {
-        // محفوظ للتوافق مع MainActivity.
-    }
-
-    private void showSuccess(File file) {
-
-        Toast.makeText(
-                context,
-                "تم إنشاء ملف PDF بنجاح:\n"
-                        + file.getAbsolutePath(),
-                Toast.LENGTH_LONG
-        ).show();
-    }
-
-    private void showError(Exception e) {
-
-        String message = e.getMessage();
-
-        Toast.makeText(
-                context,
-                "فشل التصدير: "
-                        + (message == null
-                        ? "خطأ غير معروف"
-                        : message),
-                Toast.LENGTH_LONG
-        ).show();
     }
 }
