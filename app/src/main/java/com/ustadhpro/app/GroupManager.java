@@ -21,6 +21,8 @@ public class GroupManager {
     private final DatabaseHelper databaseHelper;
 
     private long groupId = -1;
+    private long schoolId = -1;
+
     private String schoolName = "", level = "", groupName = "";
     private Dialog menuDialog;
 
@@ -40,6 +42,7 @@ public class GroupManager {
     public GroupManager(Context context, long schoolId,
                         String schoolName, String level) {
         this(context);
+        this.schoolId = schoolId;
         this.schoolName = schoolName;
         this.level = level;
     }
@@ -48,6 +51,106 @@ public class GroupManager {
         groupId = id;
         groupName = name;
         showMenu();
+    }
+
+    // =========================================
+    // فتح فوج من نتائج البحث الشامل
+    // =========================================
+
+    public void openSearchGroup(long id, String name) {
+
+        if (schoolId <= 0 || id <= 0) {
+            toast("بيانات المؤسسة أو الفوج غير صحيحة");
+            return;
+        }
+
+        Cursor c = null;
+
+        try {
+            c = databaseHelper.getReadableDatabase().rawQuery(
+                    "SELECT g.group_name, g.level, s.name " +
+                    "FROM groups_table g " +
+                    "JOIN schools s ON s.id = g.school_id " +
+                    "WHERE g.id = ? AND g.school_id = ?",
+                    new String[]{
+                            String.valueOf(id),
+                            String.valueOf(schoolId)
+                    }
+            );
+
+            if (!c.moveToFirst()) {
+                toast("الفوج غير موجود في هذه المؤسسة");
+                return;
+            }
+
+            groupId = id;
+            groupName = c.getString(0) == null ? "" : c.getString(0);
+            level = c.getString(1) == null ? "" : c.getString(1);
+            schoolName = c.getString(2) == null ? "" : c.getString(2);
+
+        } catch (Exception e) {
+            toast("تعذر فتح الفوج");
+            return;
+
+        } finally {
+            if (c != null) c.close();
+        }
+
+        showMenu();
+    }
+
+    // =========================================
+    // فتح حصة جماعية من نتائج البحث الشامل
+    // =========================================
+
+    public void openSearchSession(
+            long groupIdValue,
+            String groupNameValue,
+            long sessionId
+    ) {
+
+        if (schoolId <= 0 || groupIdValue <= 0 || sessionId <= 0) {
+            toast("بيانات الحصة غير صحيحة");
+            return;
+        }
+
+        Cursor c = null;
+
+        try {
+            c = databaseHelper.getReadableDatabase().rawQuery(
+                    "SELECT g.group_name, g.level, s.name " +
+                    "FROM group_sessions gs " +
+                    "JOIN groups_table g ON g.id = gs.group_id " +
+                    "JOIN schools s ON s.id = g.school_id " +
+                    "WHERE gs.id = ? " +
+                    "AND gs.group_id = ? " +
+                    "AND g.school_id = ?",
+                    new String[]{
+                            String.valueOf(sessionId),
+                            String.valueOf(groupIdValue),
+                            String.valueOf(schoolId)
+                    }
+            );
+
+            if (!c.moveToFirst()) {
+                toast("الحصة غير موجودة في هذه المؤسسة");
+                return;
+            }
+
+            groupId = groupIdValue;
+            groupName = c.getString(0) == null ? "" : c.getString(0);
+            level = c.getString(1) == null ? "" : c.getString(1);
+            schoolName = c.getString(2) == null ? "" : c.getString(2);
+
+        } catch (Exception e) {
+            toast("تعذر فتح الحصة");
+            return;
+
+        } finally {
+            if (c != null) c.close();
+        }
+
+        showSessionDetails(sessionId);
     }
 
     public void showGroups() {
@@ -681,7 +784,7 @@ public class GroupManager {
         row.addView(amount);
         content.addView(row);
     }
-    
+
     // أدوات النماذج
     private LinearLayout createForm() {
         LinearLayout l = vertical(Color.WHITE);
