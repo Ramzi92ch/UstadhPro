@@ -3,6 +3,7 @@ package com.ustadhpro.app
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -27,8 +28,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 // ========================================
@@ -82,10 +83,8 @@ private fun getDateRange(
     val today = todayString()
 
     return when (period) {
-
         DashboardPeriod.MONTH -> {
             calendar.set(Calendar.DAY_OF_MONTH, 1)
-
             DateRange(
                 SimpleDateFormat("yyyy-MM-dd", Locale.US)
                     .format(calendar.time),
@@ -95,7 +94,6 @@ private fun getDateRange(
 
         DashboardPeriod.YEAR -> {
             calendar.set(Calendar.DAY_OF_YEAR, 1)
-
             DateRange(
                 SimpleDateFormat("yyyy-MM-dd", Locale.US)
                     .format(calendar.time),
@@ -114,17 +112,43 @@ private fun getDateRange(
 }
 
 // ========================================
-// DASHBOARD DATA
+// DASHBOARD MODELS
 // ========================================
+
+private data class DistributionItem(
+    val label: String,
+    val count: Int
+)
+
+private data class MonthActivity(
+    val label: String,
+    val count: Int
+)
+
+private data class RecentActivity(
+    val title: String,
+    val detail: String,
+    val date: String
+)
 
 private data class HomeStats(
     val schools: Int = 0,
     val groups: Int = 0,
     val students: Int = 0,
+
+    // All-time total
     val lessons: Int = 0,
+
+    // Selected period
+    val periodLessons: Int = 0,
     val newStudents: Int = 0,
     val present: Int = 0,
-    val absent: Int = 0
+    val absent: Int = 0,
+
+    val levelDistribution: List<DistributionItem> = emptyList(),
+    val schoolDistribution: List<DistributionItem> = emptyList(),
+    val monthlyActivity: List<MonthActivity> = emptyList(),
+    val recentActivities: List<RecentActivity> = emptyList()
 ) {
     val attendanceTotal: Int
         get() = present + absent
@@ -135,7 +159,7 @@ private data class HomeStats(
 }
 
 // ========================================
-// DATABASE
+// DATABASE HELPERS
 // ========================================
 
 private fun scalar(
@@ -143,12 +167,157 @@ private fun scalar(
     sql: String,
     args: Array<String> = emptyArray()
 ): Int {
-
     return db.rawQuery(sql, args).use { cursor ->
         if (cursor.moveToFirst()) cursor.getInt(0)
         else 0
     }
 }
+
+private fun readDistribution(
+    db: SQLiteDatabase,
+    sql: String
+): List<DistributionItem> {
+
+    val result = mutableListOf<DistributionItem>()
+
+    db.rawQuery(sql, null).use { cursor ->
+        while (cursor.moveToNext()) {
+            result.add(
+                DistributionItem(
+                    label = cursor.getString(0) ?: "غير محدد",
+                    count = cursor.getInt(1)
+                )
+            )
+        }
+    }
+
+    return result
+}
+
+private fun readMonthlyActivity(
+    db: SQLiteDatabase
+): List<MonthActivity> {
+
+    val result = mutableListOf<MonthActivity>()
+    val calendar = Calendar.getInstance()
+    calendar.set(Calendar.DAY_OF_MONTH, 1)
+
+    val monthFormat = SimpleDateFormat("yyyy-MM", Locale.US)
+    val labelFormat = SimpleDateFormat("MM/yy", Locale.US)
+
+    repeat(6) {
+        val start = monthFormat.format(calendar.time)
+
+        val startDate = "$start-01"
+
+        val endCalendar = calendar.clone() as Calendar
+        endCalendar.add(Calendar.MONTH, 1)
+        endCalendar.add(Calendar.DAY_OF_MONTH, -1)
+
+        val endDate = SimpleDateFormat(
+            "yyyy-MM-dd",
+            Locale.US
+        ).format(endCalendar.time)
+
+        val count = scalar(
+            db,
+            """
+            SELECT
+                (SELECT COUNT(*) FROM group_sessions
+                 WHERE session_date BETWEEN ? AND ?)
+                +
+                (SELECT COUNT(*) FROM individual_sessions
+                 WHERE session_date BETWEEN ? AND ?)
+            """.trimIndent(),
+            arrayOf(startDate, endDate, startDate, endDate)
+        )
+
+        result.add(
+            MonthActivity(
+                label = labelFormat.format(calendar.time),
+                count = count
+            )
+        )
+
+        calendar.add(Calendar.MONTH, -1)
+    }
+
+    return result.reversed()
+}
+
+private fun readRecentActivities(
+    db: SQLiteDatabase
+): List<RecentActivity> {
+
+    val result = mutableListOf<RecentActivity>()
+
+    val sql = """
+        SELECT title, detail, created_at
+        FROM (
+            SELECT
+                'إضافة مؤسسة' AS title,
+                name AS detail,
+                created_at
+            FROM schools
+
+            UNION ALL
+
+            SELECT
+                'إضافة فوج' AS title,
+                group_name AS detail,
+                created_at
+            FROM groups_table
+
+            UNION ALL
+
+            SELECT
+                'تسجيل تلميذ' AS title,
+                name AS detail,
+                created_at
+            FROM students
+
+            UNION ALL
+
+            SELECT
+                'حصة جماعية' AS title,
+                group_name AS detail,
+                created_at
+            FROM group_sessions
+            INNER JOIN groups_table
+                ON groups_table.id = group_sessions.group_id
+
+            UNION ALL
+
+            SELECT
+                'حصة فردية' AS title,
+                name AS detail,
+                individual_sessions.created_at
+            FROM individual_sessions
+            INNER JOIN students
+                ON students.id = individual_sessions.student_id
+        )
+        ORDER BY created_at DESC
+        LIMIT 8
+    """.trimIndent()
+
+    db.rawQuery(sql, null).use { cursor ->
+        while (cursor.moveToNext()) {
+            result.add(
+                RecentActivity(
+                    title = cursor.getString(0) ?: "",
+                    detail = cursor.getString(1) ?: "",
+                    date = cursor.getString(2) ?: ""
+                )
+            )
+        }
+    }
+
+    return result
+}
+
+// ========================================
+// LOAD DASHBOARD DATA
+// ========================================
 
 private fun loadHomeStats(
     context: Context,
@@ -158,7 +327,6 @@ private fun loadHomeStats(
     val helper = DatabaseHelper(context)
 
     return try {
-
         val db = helper.readableDatabase
 
         val schools = scalar(
@@ -176,24 +344,34 @@ private fun loadHomeStats(
             "SELECT COUNT(*) FROM students"
         )
 
-        val groupLessons = scalar(
+        // All lessons since first use
+        val totalLessons = scalar(
             db,
             """
-            SELECT COUNT(*)
-            FROM group_sessions
-            WHERE session_date BETWEEN ? AND ?
-            """.trimIndent(),
-            arrayOf(range.start, range.end)
+            SELECT
+                (SELECT COUNT(*) FROM group_sessions)
+                +
+                (SELECT COUNT(*) FROM individual_sessions)
+            """.trimIndent()
         )
 
-        val individualLessons = scalar(
+        // Lessons in selected period
+        val periodLessons = scalar(
             db,
             """
-            SELECT COUNT(*)
-            FROM individual_sessions
-            WHERE session_date BETWEEN ? AND ?
+            SELECT
+                (SELECT COUNT(*) FROM group_sessions
+                 WHERE session_date BETWEEN ? AND ?)
+                +
+                (SELECT COUNT(*) FROM individual_sessions
+                 WHERE session_date BETWEEN ? AND ?)
             """.trimIndent(),
-            arrayOf(range.start, range.end)
+            arrayOf(
+                range.start,
+                range.end,
+                range.start,
+                range.end
+            )
         )
 
         val newStudents = scalar(
@@ -226,14 +404,54 @@ private fun loadHomeStats(
             arrayOf(range.start, range.end)
         )
 
+        val levelDistribution = readDistribution(
+            db,
+            """
+            SELECT
+                CASE
+                    WHEN level IS NULL OR TRIM(level) = ''
+                    THEN 'غير محدد'
+                    ELSE level
+                END AS level_name,
+                COUNT(*) AS total
+            FROM students
+            GROUP BY level_name
+            ORDER BY total DESC
+            LIMIT 8
+            """.trimIndent()
+        )
+
+        val schoolDistribution = readDistribution(
+            db,
+            """
+            SELECT
+                schools.name,
+                COUNT(students.id) AS total
+            FROM schools
+            LEFT JOIN students
+                ON students.school_id = schools.id
+            GROUP BY schools.id, schools.name
+            ORDER BY total DESC
+            LIMIT 8
+            """.trimIndent()
+        )
+
+        val monthlyActivity = readMonthlyActivity(db)
+        val recentActivities = readRecentActivities(db)
+
         HomeStats(
             schools = schools,
             groups = groups,
             students = students,
-            lessons = groupLessons + individualLessons,
+            lessons = totalLessons,
+            periodLessons = periodLessons,
             newStudents = newStudents,
             present = present,
-            absent = absent
+            absent = absent,
+            levelDistribution = levelDistribution,
+            schoolDistribution = schoolDistribution,
+            monthlyActivity = monthlyActivity,
+            recentActivities = recentActivities
         )
 
     } catch (e: Exception) {
@@ -263,13 +481,8 @@ fun UstadhHome(
         mutableStateOf(DashboardPeriod.MONTH)
     }
 
-    var customStart by remember {
-        mutableStateOf("")
-    }
-
-    var customEnd by remember {
-        mutableStateOf("")
-    }
+    var customStart by remember { mutableStateOf("") }
+    var customEnd by remember { mutableStateOf("") }
 
     var refreshKey by remember {
         mutableIntStateOf(0)
@@ -301,7 +514,6 @@ fun UstadhHome(
         key2 = dateRange,
         key3 = validRange
     ) {
-
         value = if (validRange) {
             withContext(Dispatchers.IO) {
                 loadHomeStats(
@@ -317,7 +529,6 @@ fun UstadhHome(
     CompositionLocalProvider(
         LocalLayoutDirection provides LayoutDirection.Rtl
     ) {
-
         Scaffold(
             containerColor = Background,
             bottomBar = {
@@ -352,7 +563,6 @@ fun UstadhHome(
                 )
 
                 if (selectedPeriod == DashboardPeriod.CUSTOM) {
-
                     CustomDateFields(
                         start = customStart,
                         end = customEnd,
@@ -362,39 +572,47 @@ fun UstadhHome(
 
                     if (!validRange) {
                         Text(
-                            text = "أدخل تاريخين صحيحين بصيغة yyyy-MM-dd وتأكد من ترتيبهما.",
+                            text = "أدخل تاريخين بصيغة yyyy-MM-dd وتأكد من ترتيب التاريخين.",
                             color = Color(0xFFC34D4D),
                             fontSize = 11.sp
                         )
                     }
                 }
 
-                Text(
-                    "الإجماليات الحالية",
-                    color = Navy,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                SectionHeading("الإجماليات منذ بداية الاستخدام")
 
                 StatsGrid(stats)
 
-                Text(
-                    "النشاط خلال الفترة المحددة",
-                    color = Navy,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+                SectionHeading("النشاط خلال الفترة المحددة")
 
                 ActivityCards(stats)
 
-                Text(
-                    "الأقسام الرئيسية",
-                    color = Navy,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.ExtraBold
+                SectionHeading("تطور النشاط خلال آخر 6 أشهر")
+
+                MonthlyActivityCard(stats.monthlyActivity)
+
+                SectionHeading("توزيع التلاميذ حسب المستوى")
+
+                DistributionCard(
+                    title = "التوزيع حسب المستوى الدراسي",
+                    items = stats.levelDistribution,
+                    accent = RoyalBlue
                 )
 
-                // القسم الرئيسي الوحيد في هذه الواجهة
+                SectionHeading("توزيع التلاميذ حسب المؤسسة")
+
+                DistributionCard(
+                    title = "عدد التلاميذ في كل مؤسسة",
+                    items = stats.schoolDistribution,
+                    accent = Green
+                )
+
+                SectionHeading("آخر النشاطات")
+
+                RecentActivitiesCard(stats.recentActivities)
+
+                SectionHeading("الأقسام الرئيسية")
+
                 SectionCard(
                     number = "01",
                     symbol = "▦",
@@ -458,7 +676,6 @@ private fun PeriodFilter(
                     textAlign = TextAlign.Start,
                     fontWeight = FontWeight.Bold
                 )
-
                 Text("⌄", fontSize = 20.sp)
             }
 
@@ -514,13 +731,27 @@ private fun CustomDateFields(
         OutlinedTextField(
             value = end,
             onValueChange = onEndChange,
-            modifier = Modifier.fillMaxWidth(),
+           modifier = Modifier.fillMaxWidth(),
             label = { Text("إلى تاريخ") },
             placeholder = { Text("2026-12-31") },
             singleLine = true,
             shape = RoundedCornerShape(14.dp)
         )
     }
+}
+
+// ========================================
+// SECTION HEADING
+// ========================================
+
+@Composable
+private fun SectionHeading(title: String) {
+    Text(
+        text = title,
+        color = Navy,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.ExtraBold
+    )
 }
 
 // ========================================
@@ -708,7 +939,7 @@ private fun StatsGrid(stats: HomeStats) {
             )
 
             StatCard(
-                "الحصص",
+                "إجمالي الحصص",
                 stats.lessons,
                 "◷",
                 Orange,
@@ -731,18 +962,18 @@ private fun ActivityCards(stats: HomeStats) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StatCard(
-                "تسجيلات جديدة",
-                stats.newStudents,
-                "+",
-                Green,
+                "الحصص المنجزة",
+                stats.periodLessons,
+                "◷",
+                RoyalBlue,
                 Modifier.weight(1f)
             )
 
             StatCard(
-                "الحضور",
-                stats.present,
-                "✓",
-                RoyalBlue,
+                "تسجيلات جديدة",
+                stats.newStudents,
+                "+",
+                Green,
                 Modifier.weight(1f)
             )
         }
@@ -751,21 +982,29 @@ private fun ActivityCards(stats: HomeStats) {
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StatCard(
+                "الحضور",
+                stats.present,
+                "✓",
+                RoyalBlue,
+                Modifier.weight(1f)
+            )
+
+            StatCard(
                 "الغياب",
                 stats.absent,
                 "−",
                 Orange,
                 Modifier.weight(1f)
             )
-
-            StatCard(
-                "نسبة الحضور",
-                stats.attendanceRate,
-                "%",
-                Purple,
-                Modifier.weight(1f)
-            )
         }
+
+        StatCard(
+            "نسبة الحضور %",
+            stats.attendanceRate,
+            "%",
+            Purple,
+            Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -839,6 +1078,326 @@ private fun StatCard(
 }
 
 // ========================================
+// MONTHLY ACTIVITY CHART
+// ========================================
+
+@Composable
+private fun MonthlyActivityCard(
+    items: List<MonthActivity>
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = White
+        ),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    BorderColor,
+                    RoundedCornerShape(22.dp)
+                )
+                .padding(15.dp)
+        ) {
+            Text(
+                "عدد الحصص المسجلة شهرياً",
+                color = Ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            if (items.isEmpty()) {
+                EmptyDashboardMessage("لا توجد بيانات كافية لعرض الرسم البياني")
+            } else {
+
+                val maxValue = (items.maxOfOrNull { it.count } ?: 0)
+                    .coerceAtLeast(1)
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(145.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    items.forEach { item ->
+
+                        val fraction =
+                            item.count.toFloat() / maxValue.toFloat()
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            Text(
+                                item.count.toString(),
+                                color = Ink,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Spacer(Modifier.height(5.dp))
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.65f)
+                                    .height(
+                                        (fraction * 90f)
+                                            .coerceAtLeast(5f)
+                                            .dp
+                                    )
+                                    .clip(
+                                        RoundedCornerShape(
+                                            topStart = 8.dp,
+                                            topEnd = 8.dp
+                                        )
+                                    )
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                RoyalBlue,
+                                                Navy
+                                            )
+                                        )
+                                    )
+                            )
+
+                            Spacer(Modifier.height(7.dp))
+
+                            Text(
+                                item.label,
+                                color = Muted,
+                                fontSize = 9.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ========================================
+// STUDENT DISTRIBUTION
+// ========================================
+
+@Composable
+private fun DistributionCard(
+    title: String,
+    items: List<DistributionItem>,
+    accent: Color
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = White
+        ),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    BorderColor,
+                    RoundedCornerShape(22.dp)
+                )
+                .padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Text(
+                title,
+                color = Ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (items.isEmpty()) {
+                EmptyDashboardMessage("لا توجد بيانات مسجلة حالياً")
+            } else {
+
+                val maxValue = (items.maxOfOrNull { it.count } ?: 0)
+                    .coerceAtLeast(1)
+
+                items.forEach { item ->
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                item.label,
+                                modifier = Modifier.weight(1f),
+                                color = Ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+
+                            Text(
+                                item.count.toString(),
+                                color = accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(Background)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(
+                                        item.count.toFloat() /
+                                            maxValue.toFloat()
+                                    )
+                                    .fillMaxHeight()
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                accent.copy(alpha = 0.65f),
+                                                accent
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ========================================
+// RECENT ACTIVITIES
+// ========================================
+
+@Composable
+private fun RecentActivitiesCard(
+    items: List<RecentActivity>
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = White
+        ),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    BorderColor,
+                    RoundedCornerShape(22.dp)
+                )
+                .padding(15.dp)
+        ) {
+            if (items.isEmpty()) {
+                EmptyDashboardMessage("لا توجد نشاطات مسجلة حالياً")
+            } else {
+                items.forEachIndexed { index, activity ->
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(SoftBlue),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "•",
+                                color = RoyalBlue,
+                                fontSize = 25.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+
+                        Spacer(Modifier.width(11.dp))
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                activity.title,
+                                color = Navy,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Text(
+                                activity.detail,
+                                color = Muted,
+                                fontSize = 11.sp
+                            )
+
+                            Text(
+                                activity.date,
+                                color = Muted,
+                                fontSize = 9.sp
+                            )
+                        }
+                    }
+
+                    if (index != items.lastIndex) {
+                        HorizontalDivider(
+                            color = BorderColor,
+                            thickness = 1.dp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ========================================
+// EMPTY STATE
+// ========================================
+
+@Composable
+private fun EmptyDashboardMessage(message: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 18.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            message,
+            color = Muted,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+// ========================================
 // SECTION CARD
 // ========================================
 
@@ -866,7 +1425,7 @@ private fun SectionCard(
                 .border(
                     1.dp,
                     BorderColor,
-                    RoundedCornerShape(23.dp)
+                      RoundedCornerShape(23.dp)
                 )
                 .background(
                     Brush.horizontalGradient(
