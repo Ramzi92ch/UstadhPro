@@ -18,6 +18,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.fragment.app.FragmentActivity;
+
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Date;
@@ -25,15 +27,10 @@ import java.util.Locale;
 
 public class SchoolManager {
 
-    // =========================================================
-    // المتغيرات الأساسية
-    // =========================================================
-
     private final Activity activity;
     private final DatabaseHelper helper;
     private final AppLockManager appLock;
 
-    // ألوان UstadhPro
     private final int navy = Color.rgb(16, 27, 53);
     private final int deepBlue = Color.rgb(25, 52, 95);
     private final int blue = Color.rgb(50, 108, 229);
@@ -46,162 +43,299 @@ public class SchoolManager {
     private final int muted = Color.rgb(137, 147, 165);
     private final int border = Color.rgb(233, 237, 244);
 
+    private LinearLayout root;
+    private LinearLayout content;
+
     public SchoolManager(Context context) {
         if (!(context instanceof Activity)) {
             throw new IllegalArgumentException(
-                    "SchoolManager يحتاج إلى Activity"
+                    "SchoolManager requires an Activity context"
             );
         }
 
         activity = (Activity) context;
         helper = new DatabaseHelper(activity);
-        appLock = new AppLockManager(activity);
-    }
 
-    // =========================================================
-    // القائمة الرئيسية للمؤسسات
-    // =========================================================
+        if (activity instanceof FragmentActivity) {
+            appLock = new AppLockManager(activity);
+        } else {
+            appLock = null;
+        }
+    }
 
     public void showMenu() {
         showSchools();
     }
 
+    // =========================
+    // عرض المؤسسات
+    // =========================
+
     public void showSchools() {
-        LinearLayout content = column();
 
-        content.addView(header("إدارة المؤسسات", "🏫"));
+        if (activity.isFinishing()) return;
 
-        content.addView(mainButton(
-                "＋   إضافة مؤسسة",
-                this::addSchool
-        ));
+        root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setBackgroundColor(background);
 
-        LinearLayout list = column();
-        content.addView(list);
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(20), dp(22), dp(20), dp(22));
+        header.setGravity(Gravity.CENTER);
+        header.setBackground(rounded(navy, 0, 0));
+
+        TextView title = text(
+                "إدارة المؤسسات",
+                23,
+                Color.WHITE,
+                true
+        );
+        title.setGravity(Gravity.CENTER);
+        header.addView(title);
+
+        TextView subtitle = text(
+                "إدارة وتنظيم المؤسسات التعليمية",
+                13,
+                gold,
+                false
+        );
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setPadding(0, dp(7), 0, 0);
+        header.addView(subtitle);
+
+        root.addView(header);
+
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setFillViewport(true);
+
+        content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(20));
+
+        scroll.addView(content);
+        root.addView(
+                scroll,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        0,
+                        1
+                )
+        );
+
+        Button addButton = mainButton("＋ إضافة مؤسسة جديدة");
+        addButton.setOnClickListener(v -> addSchool());
+
+        LinearLayout.LayoutParams addParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(52)
+                );
+        addParams.setMargins(dp(16), dp(10), dp(16), dp(14));
+        root.addView(addButton, addParams);
+
+        activity.setContentView(root);
+
+        loadSchools();
+    }
+
+    private void loadSchools() {
+
+        content.removeAllViews();
+
+        SQLiteDatabase db = helper.getReadableDatabase();
+        Cursor cursor = null;
+
+        int count = 0;
 
         try {
-            Cursor cursor = helper.getReadableDatabase().rawQuery(
+            cursor = db.rawQuery(
                     "SELECT id, name, address, phone " +
                     "FROM schools ORDER BY id DESC",
                     null
             );
 
-            if (cursor.moveToFirst()) {
-                do {
-                    long schoolId = cursor.getLong(0);
-                    String name = cursor.getString(1);
-                    String address = cursor.getString(2);
-                    String phone = cursor.getString(3);
+            count = cursor.getCount();
 
-                    list.addView(schoolCard(
-                            schoolId,
-                            name,
-                            address,
-                            phone
-                    ));
+            TextView countLabel = text(
+                    "عدد المؤسسات: " + count,
+                    14,
+                    muted,
+                    true
+            );
+            countLabel.setPadding(
+                    dp(5), dp(5), dp(5), dp(14)
+            );
+            content.addView(countLabel);
 
-                } while (cursor.moveToNext());
-            } else {
-                list.addView(info("لا توجد مؤسسات مضافة حالياً"));
+            if (count == 0) {
+                TextView empty = text(
+                        "لا توجد مؤسسات حالياً",
+                        16,
+                        muted,
+                        false
+                );
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(0, dp(45), 0, dp(45));
+                content.addView(empty);
+                return;
             }
 
-            cursor.close();
+            while (cursor.moveToNext()) {
+
+                long schoolId = cursor.getLong(0);
+                String schoolName = cursor.getString(1);
+                String address = cursor.getString(2);
+                String phone = cursor.getString(3);
+
+                addSchoolCard(
+                        schoolId,
+                        schoolName,
+                        address,
+                        phone
+                );
+            }
 
         } catch (Exception e) {
-            showError("تعذر تحميل المؤسسات", e);
+
+            Toast.makeText(
+                    activity,
+                    "تعذر تحميل المؤسسات: " + e.getMessage(),
+                    Toast.LENGTH_LONG
+            ).show();
+
+        } finally {
+            if (cursor != null) {
+                cursor.close();
+            }
         }
-
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(true);
-        scroll.addView(content);
-
-        activity.setContentView(scroll);
     }
 
-    private LinearLayout schoolCard(
+    private void addSchoolCard(
             long schoolId,
-            String name,
+            String schoolName,
             String address,
             String phone
     ) {
-        LinearLayout card = premiumCard();
 
-        card.addView(label(
-                "🏫   " + name,
-                navy,
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(15), dp(16), dp(15));
+        card.setBackground(rounded(Color.WHITE, border, 16));
+        card.setElevation(dp(2));
+
+        LinearLayout.LayoutParams cardParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+        cardParams.setMargins(0, 0, 0, dp(13));
+
+        LinearLayout top = new LinearLayout(activity);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView name = text(
+                schoolName,
                 18,
+                navy,
                 true
-        ));
+        );
+        name.setGravity(Gravity.CENTER_VERTICAL);
+
+        top.addView(
+                name,
+                new LinearLayout.LayoutParams(
+                        0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1
+                )
+        );
+
+        Button settings = smallButton("⚙");
+        settings.setOnClickListener(
+                v -> showSchoolSettings(schoolId, schoolName)
+        );
+        top.addView(settings);
+
+        card.addView(top);
 
         if (address != null && !address.trim().isEmpty()) {
-            card.addView(info("📍", address));
+            TextView addressView = text(
+                    "العنوان: " + address,
+                    13,
+                    muted,
+                    false
+            );
+            addressView.setPadding(0, dp(9), 0, 0);
+            card.addView(addressView);
         }
 
         if (phone != null && !phone.trim().isEmpty()) {
-            card.addView(info("☎", phone));
+            TextView phoneView = text(
+                    "الهاتف: " + phone,
+                    13,
+                    muted,
+                    false
+            );
+            phoneView.setPadding(0, dp(5), 0, 0);
+            card.addView(phoneView);
         }
 
-        card.addView(separator());
+        Button openButton = mainButton("فتح المؤسسة");
+        openButton.setOnClickListener(
+                v -> showLevels(schoolId, schoolName)
+        );
 
-        card.addView(actionButton(
-                "📚",
-                "إدارة المستويات والأفواج",
-                blue,
-                () -> showLevels(schoolId, name)
-        ));
+        LinearLayout.LayoutParams buttonParams =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(45)
+                );
+        buttonParams.setMargins(0, dp(14), 0, 0);
 
-        card.addView(actionButton(
-                "💰",
-                "الحصيلة المالية للمؤسسة",
-                green,
-                () -> showSchoolFinancialSummary(schoolId, name)
-        ));
+        card.addView(openButton, buttonParams);
 
-        card.addView(actionButton(
-                "⚙️",
-                "إعدادات المؤسسة",
-                navy,
-                () -> showSchoolSettings(
-                        schoolId,
-                        name,
-                        address,
-                        phone
-                )
-        ));
-
-        return card;
+        content.addView(card, cardParams);
     }
 
-    // =========================================================
+    // =========================
     // إعدادات المؤسسة
-    // =========================================================
+    // =========================
 
     private void showSchoolSettings(
             long schoolId,
-            String name,
-            String address,
-            String phone
+            String schoolName
     ) {
+
         String[] options = {
                 "تعديل بيانات المؤسسة",
+                "الحصيلة المالية للمؤسسة",
                 "حذف المؤسسة"
         };
 
         new AlertDialog.Builder(activity)
-                .setTitle("إعدادات المؤسسة")
+                .setTitle(schoolName)
                 .setItems(options, (dialog, which) -> {
+
                     if (which == 0) {
-                        verifyIdentity(() ->
-                                editSchool(
-                                        schoolId,
-                                        name,
-                                        address,
-                                        phone
-                                )
+                        verifyIdentity(
+                                () -> editSchool(schoolId)
                         );
-                    } else {
-                        verifyIdentity(() ->
-                                confirmDelete(schoolId, name)
+
+                    } else if (which == 1) {
+                        showSchoolFinancialSummary(
+                                schoolId,
+                                schoolName
+                        );
+
+                    } else if (which == 2) {
+                        verifyIdentity(
+                                () -> confirmDeleteSchool(
+                                        schoolId,
+                                        schoolName
+                                )
                         );
                     }
                 })
@@ -209,313 +343,221 @@ public class SchoolManager {
                 .show();
     }
 
+    // =========================
+    // التحقق من الهوية
+    // =========================
+
     private void verifyIdentity(Runnable action) {
+
+        if (action == null) return;
+
+        if (appLock == null) {
+            Toast.makeText(
+                    activity,
+                    "تعذر تشغيل نظام الحماية",
+                    Toast.LENGTH_LONG
+            ).show();
+            return;
+        }
+
         appLock.showBiometricPrompt(action, false);
     }
-
-    // =========================================================
-    // الحصيلة المالية للمؤسسة
-    // =========================================================
-
-    private void showSchoolFinancialSummary(
-            long schoolId,
-            String schoolName
-    ) {
-        LinearLayout content = column();
-
-        content.addView(header("الحصيلة المالية", "💰"));
-
-        content.addView(info("المؤسسة", schoolName));
-
-        try {
-            double groupTotal = queryMoney(
-                    "SELECT COALESCE(SUM(" +
-                    "CAST(gs.present_count AS REAL) * " +
-                    "CAST(gs.price_per_student AS REAL)" +
-                    "),0) " +
-                    "FROM group_sessions gs " +
-                    "INNER JOIN groups_table g ON g.id=gs.group_id " +
-                    "WHERE g.school_id=?",
-                    schoolId
-            );
-
-            double individualTotal = queryMoney(
-                    "SELECT COALESCE(SUM(" +
-                    "CAST(i.amount AS REAL)" +
-                    "),0) " +
-                    "FROM individual_sessions i " +
-                    "INNER JOIN students s ON s.id=i.student_id " +
-                    "WHERE s.school_id=?",
-                    schoolId
-            );
-
-            int groupsCount = queryCount(
-                    "SELECT COUNT(*) FROM groups_table WHERE school_id=?",
-                    schoolId
-            );
-
-            int studentsCount = queryCount(
-                    "SELECT COUNT(*) FROM students WHERE school_id=?",
-                    schoolId
-            );
-
-            double total = groupTotal + individualTotal;
-
-            content.addView(financialCard(
-                    "مداخيل الحصص الجماعية",
-                    groupTotal,
-                    blue
-            ));
-
-            content.addView(financialCard(
-                    "مداخيل الحصص الفردية",
-                    individualTotal,
-                    purple
-            ));
-
-            content.addView(financialCard(
-                    "إجمالي المداخيل",
-                    total,
-                    green
-            ));
-
-            content.addView(statCard(
-                    "عدد الأفواج",
-                    String.valueOf(groupsCount)
-            ));
-
-            content.addView(statCard(
-                    "عدد التلاميذ",
-                    String.valueOf(studentsCount)
-            ));
-
-        } catch (Exception e) {
-            showError("تعذر حساب الحصيلة المالية", e);
-        }
-
-        content.addView(backButton(this::showSchools));
-
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(true);
-        scroll.addView(content);
-        activity.setContentView(scroll);
-    }
-
-    private double queryMoney(String sql, long schoolId) {
-        Cursor cursor = helper.getReadableDatabase().rawQuery(
-                sql,
-                new String[]{String.valueOf(schoolId)}
-        );
-
-        try {
-            if (cursor.moveToFirst()) {
-                return cursor.getDouble(0);
-            }
-            return 0;
-        } finally {
-            cursor.close();
-        }
-    }
-
-    private int queryCount(String sql, long schoolId) {
-        Cursor cursor = helper.getReadableDatabase().rawQuery(
-                sql,
-                new String[]{String.valueOf(schoolId)}
-        );
-
-        try {
-            if (cursor.moveToFirst()) {
-                return cursor.getInt(0);
-            }
-            return 0;
-        } finally {
-            cursor.close();
-        }
-    }
-
-    private LinearLayout financialCard(
-            String title,
-            double amount,
-            int color
-    ) {
-        LinearLayout card = premiumCard();
-
-        card.setBackground(round(Color.WHITE, color, 15));
-
-        card.addView(label(
-                title,
-                muted,
-                14,
-                true
-        ));
-
-        card.addView(label(
-                String.format(
-                        Locale.getDefault(),
-                        "%,.2f دج",
-                        amount
-                ),
-                color,
-                22,
-                true
-        ));
-
-        return card;
-    }
-
-    private LinearLayout statCard(String title, String value) {
-        LinearLayout card = premiumCard();
-
-        card.addView(label(
-                title,
-                muted,
-                13,
-                false
-        ));
-
-        card.addView(label(
-                value,
-                navy,
-                20,
-                true
-        ));
-
-        return card;
-    }
-        // =========================================================
+        // =========================
     // إضافة مؤسسة
-    // =========================================================
+    // =========================
 
     private void addSchool() {
-        EditText nameInput = field("اسم المؤسسة");
-        EditText addressInput = field("عنوان المؤسسة");
-        EditText phoneInput = field("رقم الهاتف");
 
-        LinearLayout box = formBox();
-        box.addView(nameInput);
-        box.addView(addressInput);
-        box.addView(phoneInput);
+        LinearLayout form = formBox();
+
+        EditText name = field("اسم المؤسسة");
+        EditText address = field("عنوان المؤسسة");
+        EditText phone = field("رقم الهاتف");
+
+        form.addView(name);
+        form.addView(address);
+        form.addView(phone);
 
         new AlertDialog.Builder(activity)
                 .setTitle("إضافة مؤسسة جديدة")
-                .setView(box)
+                .setView(form)
                 .setPositiveButton("حفظ", (dialog, which) -> {
-                    String name = nameInput.getText().toString().trim();
-                    String address = addressInput.getText().toString().trim();
-                    String phone = phoneInput.getText().toString().trim();
 
-                    if (name.isEmpty()) {
+                    String schoolName =
+                            name.getText().toString().trim();
+
+                    String schoolAddress =
+                            address.getText().toString().trim();
+
+                    String schoolPhone =
+                            phone.getText().toString().trim();
+
+                    if (schoolName.isEmpty()) {
                         toast("يرجى إدخال اسم المؤسسة");
                         return;
                     }
 
                     ContentValues values = new ContentValues();
-                    values.put("name", name);
-                    values.put("address", address);
-                    values.put("phone", phone);
+                    values.put("name", schoolName);
+                    values.put("address", schoolAddress);
+                    values.put("phone", schoolPhone);
                     values.put("created_at", currentDateTime());
 
-                    try {
-                        helper.getWritableDatabase().insertOrThrow(
-                                "schools", null, values
-                        );
+                    SQLiteDatabase db =
+                            helper.getWritableDatabase();
+
+                    long result = db.insert(
+                            "schools",
+                            null,
+                            values
+                    );
+
+                    if (result == -1) {
+                        toast("تعذرت إضافة المؤسسة");
+                    } else {
                         toast("تمت إضافة المؤسسة بنجاح");
                         showSchools();
-                    } catch (Exception e) {
-                        showError("تعذرت إضافة المؤسسة", e);
                     }
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-    // =========================================================
-    // تعديل المؤسسة
-    // =========================================================
+    // =========================
+    // تعديل بيانات مؤسسة
+    // =========================
 
-    private void editSchool(
-            long schoolId,
-            String oldName,
-            String oldAddress,
-            String oldPhone
-    ) {
-        EditText nameInput = field("اسم المؤسسة");
-        EditText addressInput = field("عنوان المؤسسة");
-        EditText phoneInput = field("رقم الهاتف");
+    private void editSchool(long schoolId) {
 
-        nameInput.setText(oldName);
-        addressInput.setText(oldAddress);
-        phoneInput.setText(oldPhone);
+        SQLiteDatabase db = helper.getReadableDatabase();
 
-        LinearLayout box = formBox();
-        box.addView(nameInput);
-        box.addView(addressInput);
-        box.addView(phoneInput);
+        String oldName = "";
+        String oldAddress = "";
+        String oldPhone = "";
+
+        Cursor cursor = null;
+
+        try {
+            cursor = db.rawQuery(
+                    "SELECT name, address, phone " +
+                    "FROM schools WHERE id=?",
+                    new String[]{String.valueOf(schoolId)}
+            );
+
+            if (!cursor.moveToFirst()) {
+                toast("المؤسسة غير موجودة");
+                return;
+            }
+
+            oldName = cursor.getString(0);
+            oldAddress = cursor.getString(1);
+            oldPhone = cursor.getString(2);
+
+        } catch (Exception e) {
+            showError("تعذر قراءة بيانات المؤسسة", e);
+            return;
+
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+
+        LinearLayout form = formBox();
+
+        EditText name = field("اسم المؤسسة");
+        EditText address = field("عنوان المؤسسة");
+        EditText phone = field("رقم الهاتف");
+
+        name.setText(oldName);
+        address.setText(oldAddress);
+        phone.setText(oldPhone);
+
+        form.addView(name);
+        form.addView(address);
+        form.addView(phone);
 
         new AlertDialog.Builder(activity)
                 .setTitle("تعديل بيانات المؤسسة")
-                .setView(box)
+                .setView(form)
                 .setPositiveButton("حفظ التعديلات", (dialog, which) -> {
-                    String name = nameInput.getText().toString().trim();
-                    String address = addressInput.getText().toString().trim();
-                    String phone = phoneInput.getText().toString().trim();
 
-                    if (name.isEmpty()) {
+                    String newName =
+                            name.getText().toString().trim();
+
+                    String newAddress =
+                            address.getText().toString().trim();
+
+                    String newPhone =
+                            phone.getText().toString().trim();
+
+                    if (newName.isEmpty()) {
                         toast("اسم المؤسسة مطلوب");
                         return;
                     }
 
                     ContentValues values = new ContentValues();
-                    values.put("name", name);
-                    values.put("address", address);
-                    values.put("phone", phone);
+                    values.put("name", newName);
+                    values.put("address", newAddress);
+                    values.put("phone", newPhone);
 
-                    try {
-                        int updated = helper.getWritableDatabase().update(
-                                "schools",
-                                values,
-                                "id=?",
-                                new String[]{String.valueOf(schoolId)}
-                        );
+                    int rows = helper.getWritableDatabase()
+                            .update(
+                                    "schools",
+                                    values,
+                                    "id=?",
+                                    new String[]{
+                                            String.valueOf(schoolId)
+                                    }
+                            );
 
-                        toast(updated > 0
-                                ? "تم تحديث بيانات المؤسسة"
-                                : "لم يتم العثور على المؤسسة");
-
+                    if (rows > 0) {
+                        toast("تم تعديل بيانات المؤسسة");
                         showSchools();
-                    } catch (Exception e) {
-                        showError("تعذر تعديل المؤسسة", e);
+                    } else {
+                        toast("لم يتم تعديل البيانات");
                     }
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-    // =========================================================
-    // حذف المؤسسة
-    // =========================================================
+    // =========================
+    // تأكيد حذف مؤسسة
+    // =========================
 
-    private void confirmDelete(long schoolId, String schoolName) {
+    private void confirmDeleteSchool(
+            long schoolId,
+            String schoolName
+    ) {
+
         new AlertDialog.Builder(activity)
-                .setTitle("حذف المؤسسة نهائياً")
+                .setTitle("حذف المؤسسة")
                 .setMessage(
-                        "هل أنت متأكد من حذف مؤسسة «" + schoolName + "»؟\n\n" +
-                        "سيتم حذف جميع المستويات والأفواج والتلاميذ " +
-                        "والحصص والمدفوعات المرتبطة بها.\n\n" +
-                        "لا يمكن التراجع عن هذا الإجراء."
+                        "هل تريد حذف المؤسسة:\n\n" +
+                        schoolName +
+                        "\n\nسيؤدي ذلك إلى حذف المستويات والأفواج " +
+                        "والطلاب والحصص والسجلات المالية المرتبطة بها نهائياً."
                 )
                 .setPositiveButton("حذف نهائياً", (dialog, which) -> {
-                    SQLiteDatabase db = helper.getWritableDatabase();
+
+                    SQLiteDatabase db =
+                            helper.getWritableDatabase();
 
                     try {
-                        db.delete(
+                        int rows = db.delete(
                                 "schools",
                                 "id=?",
-                                new String[]{String.valueOf(schoolId)}
+                                new String[]{
+                                        String.valueOf(schoolId)
+                                }
                         );
 
-                        toast("تم حذف المؤسسة");
-                        showSchools();
+                        if (rows > 0) {
+                            toast("تم حذف المؤسسة");
+                            showSchools();
+                        } else {
+                            toast("المؤسسة غير موجودة");
+                        }
+
                     } catch (Exception e) {
                         showError("تعذر حذف المؤسسة", e);
                     }
@@ -524,483 +566,382 @@ public class SchoolManager {
                 .show();
     }
 
-    // =========================================================
-    // الملخص المالي للأفواج
-    // =========================================================
+    // =========================
+    // الحصيلة المالية للمؤسسة
+    // =========================
 
-    public void showGroupSummary(
+    private void showSchoolFinancialSummary(
             long schoolId,
-            String schoolName,
-            long groupId,
-            String groupName
+            String schoolName
     ) {
-        showGroupPeriodSummary(
-                schoolId,
-                schoolName,
-                groupId,
-                groupName,
-                null,
-                null
-        );
-    }
 
-    private void showGroupPeriodPicker(
-            long schoolId,
-            String schoolName,
-            long groupId,
-            String groupName
-    ) {
-        String[] options = {
-                "كل الفترات",
-                "اليوم",
-                "هذا الأسبوع",
-                "هذا الشهر",
-                "هذه السنة",
-                "فترة مخصصة"
-        };
+        SQLiteDatabase db = helper.getReadableDatabase();
 
-        new AlertDialog.Builder(activity)
-                .setTitle("اختيار الفترة المالية")
-                .setItems(options, (dialog, which) -> {
-                    Calendar from = Calendar.getInstance();
-                    Calendar to = Calendar.getInstance();
+        double groupTotal = 0;
+        double individualTotal = 0;
 
-                    switch (which) {
-                        case 0:
-                            showGroupPeriodSummary(
-                                    schoolId, schoolName,
-                                    groupId, groupName, null, null
-                            );
-                            break;
-
-                        case 1:
-                            setStartOfDay(from);
-                            setStartOfDay(to);
-                            showGroupPeriodSummary(
-                                    schoolId, schoolName,
-                                    groupId, groupName,
-                                    formatDate(from), formatDate(to)
-                            );
-                            break;
-
-                        case 2:
-                            from.set(
-                                    Calendar.DAY_OF_WEEK,
-                                    from.getFirstDayOfWeek()
-                            );
-                            setStartOfDay(from);
-                            setStartOfDay(to);
-                            showGroupPeriodSummary(
-                                    schoolId, schoolName,
-                                    groupId, groupName,
-                                    formatDate(from), formatDate(to)
-                            );
-                            break;
-
-                        case 3:
-                            from.set(Calendar.DAY_OF_MONTH, 1);
-                            setStartOfDay(from);
-                            setStartOfDay(to);
-                            showGroupPeriodSummary(
-                                    schoolId, schoolName,
-                                    groupId, groupName,
-                                    formatDate(from), formatDate(to)
-                            );
-                            break;
-
-                        case 4:
-                            from.set(Calendar.DAY_OF_YEAR, 1);
-                            setStartOfDay(from);
-                            setStartOfDay(to);
-                            showGroupPeriodSummary(
-                                    schoolId, schoolName,
-                                    groupId, groupName,
-                                    formatDate(from), formatDate(to)
-                            );
-                            break;
-
-                        case 5:
-                            chooseDate(
-                                    schoolId,
-                                    schoolName,
-                                    groupId,
-                                    groupName
-                            );
-                            break;
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
-    }
-
-    // =========================================================
-    // اختيار فترة مخصصة
-    // =========================================================
-
-    private void chooseDate(
-            long schoolId,
-            String schoolName,
-            long groupId,
-            String groupName
-    ) {
-        EditText startInput = field("من تاريخ yyyy-MM-dd");
-        EditText endInput = field("إلى تاريخ yyyy-MM-dd");
-
-        LinearLayout box = formBox();
-        box.addView(startInput);
-        box.addView(endInput);
-
-        new AlertDialog.Builder(activity)
-                .setTitle("الفترة المخصصة")
-                .setView(box)
-                .setPositiveButton("عرض", (dialog, which) -> {
-                    String start = startInput.getText().toString().trim();
-                    String end = endInput.getText().toString().trim();
-
-                    if (!isValidDate(start) || !isValidDate(end)) {
-                        toast("صيغة التاريخ غير صحيحة");
-                        return;
-                    }
-
-                    if (start.compareTo(end) > 0) {
-                        toast("تاريخ البداية يجب أن يسبق تاريخ النهاية");
-                        return;
-                    }
-
-                    showGroupPeriodSummary(
-                            schoolId,
-                            schoolName,
-                            groupId,
-                            groupName,
-                            start,
-                            end
-                    );
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
-    }
-
-    private boolean isValidDate(String value) {
-        if (value == null ||
-                !value.matches("\\d{4}-\\d{2}-\\d{2}")) {
-            return false;
-        }
-
-        SimpleDateFormat format = new SimpleDateFormat(
-                "yyyy-MM-dd",
-                Locale.US
-        );
-        format.setLenient(false);
+        Cursor cursor = null;
 
         try {
-            Date date = format.parse(value);
-            return date != null && format.format(date).equals(value);
+            cursor = db.rawQuery(
+                    "SELECT COALESCE(SUM(" +
+                    "gs.present_count * gs.price_per_student" +
+                    "), 0) " +
+                    "FROM group_sessions gs " +
+                    "INNER JOIN groups_table g " +
+                    "ON g.id = gs.group_id " +
+                    "WHERE g.school_id=?",
+                    new String[]{String.valueOf(schoolId)}
+            );
+
+            if (cursor.moveToFirst()) {
+                groupTotal = cursor.getDouble(0);
+            }
+
+            cursor.close();
+            cursor = null;
+
+            cursor = db.rawQuery(
+                    "SELECT COALESCE(SUM(isess.amount), 0) " +
+                    "FROM individual_sessions isess " +
+                    "INNER JOIN students s " +
+                    "ON s.id = isess.student_id " +
+                    "WHERE s.school_id=?",
+                    new String[]{String.valueOf(schoolId)}
+            );
+
+            if (cursor.moveToFirst()) {
+                individualTotal = cursor.getDouble(0);
+            }
+
         } catch (Exception e) {
-            return false;
+            showError("تعذر حساب الحصيلة المالية", e);
+            return;
+
+        } finally {
+            if (cursor != null) cursor.close();
         }
+
+        double total = groupTotal + individualTotal;
+
+        LinearLayout box = formBox();
+
+        TextView schoolTitle = text(
+                schoolName,
+                19,
+                navy,
+                true
+        );
+        schoolTitle.setGravity(Gravity.CENTER);
+        box.addView(schoolTitle);
+
+        box.addView(
+                financialCard(
+                        "مداخيل الحصص الجماعية",
+                        groupTotal,
+                        blue
+                )
+        );
+
+        box.addView(
+                financialCard(
+                        "مداخيل الحصص الفردية",
+                        individualTotal,
+                        purple
+                )
+        );
+
+        box.addView(
+                financialCard(
+                        "إجمالي المداخيل",
+                        total,
+                        green
+                )
+        );
+
+        new AlertDialog.Builder(activity)
+                .setTitle("الحصيلة المالية")
+                .setView(box)
+                .setPositiveButton("إغلاق", null)
+                .show();
     }
 
-    private String formatDate(Calendar calendar) {
-        return new SimpleDateFormat(
-                "yyyy-MM-dd",
-                Locale.US
-        ).format(calendar.getTime());
-    }
-
-    // =========================================================
-    // عرض الملخص المالي للفوج
-    // =========================================================
+    // =========================
+    // ملخص مالي لفترة محددة
+    // =========================
 
     private void showGroupPeriodSummary(
             long schoolId,
             String schoolName,
-            long groupId,
-            String groupName,
-            String from,
-            String to
+            String startDate,
+            String endDate
     ) {
-        LinearLayout content = column();
 
-        content.addView(header("الملخص المالي للفوج", "💰"));
-        content.addView(info("المؤسسة", schoolName));
-        content.addView(info("الفوج", groupName));
+        SQLiteDatabase db = helper.getReadableDatabase();
 
-        if (from != null && to != null) {
-            content.addView(info(
-                    "الفترة",
-                    from + " إلى " + to
-            ));
-        } else {
-            content.addView(info("الفترة", "كل الفترات"));
-        }
+        double total = 0;
+        int sessions = 0;
+
+        Cursor cursor = null;
 
         try {
-            String sql =
+            cursor = db.rawQuery(
                     "SELECT " +
-                    "COALESCE(SUM(present_count * price_per_student),0), " +
-                    "COALESCE(SUM(present_count),0), " +
-                    "COALESCE(SUM(absent_count),0), " +
-                    "COUNT(*) " +
-                    "FROM group_sessions WHERE group_id=?";
-
-            String[] args;
-
-            if (from != null && to != null) {
-                sql += " AND session_date BETWEEN ? AND ?";
-                args = new String[]{
-                        String.valueOf(groupId),
-                        from,
-                        to
-                };
-            } else {
-                args = new String[]{
-                        String.valueOf(groupId)
-                };
-            }
-
-            Cursor c = helper.getReadableDatabase().rawQuery(
-                    sql,
-                    args
+                    "COALESCE(SUM(gs.present_count * " +
+                    "gs.price_per_student), 0), " +
+                    "COUNT(gs.id) " +
+                    "FROM group_sessions gs " +
+                    "INNER JOIN groups_table g " +
+                    "ON g.id = gs.group_id " +
+                    "WHERE g.school_id=? " +
+                    "AND gs.session_date BETWEEN ? AND ?",
+                    new String[]{
+                            String.valueOf(schoolId),
+                            startDate,
+                            endDate
+                    }
             );
 
-            double total = 0;
-            int present = 0;
-            int absent = 0;
-            int sessions = 0;
-
-            try {
-                if (c.moveToFirst()) {
-                    total = c.getDouble(0);
-                    present = c.getInt(1);
-                    absent = c.getInt(2);
-                    sessions = c.getInt(3);
-                }
-            } finally {
-                c.close();
+            if (cursor.moveToFirst()) {
+                total = cursor.getDouble(0);
+                sessions = cursor.getInt(1);
             }
-
-            content.addView(financialCard(
-                    "إجمالي المستحقات",
-                    total,
-                    green
-            ));
-
-            content.addView(statCard(
-                    "عدد الحصص",
-                    String.valueOf(sessions)
-            ));
-
-            content.addView(statCard(
-                    "مجموع الحضور",
-                    String.valueOf(present)
-            ));
-
-            content.addView(statCard(
-                    "مجموع الغياب",
-                    String.valueOf(absent)
-            ));
 
         } catch (Exception e) {
-            showError("تعذر حساب الملخص المالي للفوج", e);
+            showError("تعذر حساب الحصيلة للفترة المحددة", e);
+            return;
+
+        } finally {
+            if (cursor != null) cursor.close();
         }
 
-        content.addView(mainButton(
-                "📅   تغيير الفترة",
-                () -> showGroupPeriodPicker(
-                        schoolId,
-                        schoolName,
-                        groupId,
-                        groupName
-                )
+        LinearLayout box = formBox();
+
+        TextView title = text(
+                schoolName,
+                18,
+                navy,
+                true
+        );
+        title.setGravity(Gravity.CENTER);
+        box.addView(title);
+
+        box.addView(info(
+                "من تاريخ: " + startDate,
+                "تاريخ البداية"
         ));
 
-        content.addView(backButton(() -> {
-            String level = getGroupLevel(groupId);
+        box.addView(info(
+                "إلى تاريخ: " + endDate,
+                "تاريخ النهاية"
+        ));
 
-            new GroupManager(
-                    activity,
-                    schoolId,
-                    schoolName,
-                    level
-            ).showGroupMenu(groupId, groupName);
-        }));
-
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(true);
-        scroll.addView(content);
-        activity.setContentView(scroll);
-    }
-
-    private String getGroupLevel(long groupId) {
-        Cursor c = helper.getReadableDatabase().rawQuery(
-                "SELECT level FROM groups_table WHERE id=?",
-                new String[]{String.valueOf(groupId)}
+        box.addView(
+                statCard(
+                        "عدد الحصص",
+                        String.valueOf(sessions)
+                )
         );
 
-        try {
-            if (c.moveToFirst()) {
-                return c.getString(0);
-            }
-            return "";
-        } finally {
-            c.close();
-        }
-    }
+        box.addView(
+                financialCard(
+                        "إجمالي مداخيل الأفواج",
+                        total,
+                        green
+                )
+        );
 
-    private void setStartOfDay(Calendar calendar) {
-        calendar.set(Calendar.HOUR_OF_DAY, 0);
-        calendar.set(Calendar.MINUTE, 0);
-        calendar.set(Calendar.SECOND, 0);
-        calendar.set(Calendar.MILLISECOND, 0);
+        new AlertDialog.Builder(activity)
+                .setTitle("الحصيلة المالية للفترة")
+                .setView(box)
+                .setPositiveButton("إغلاق", null)
+                .show();
     }
-        // =========================================================
+        // =========================
     // عرض مستويات المؤسسة
-    // =========================================================
+    // =========================
 
     private void showLevels(long schoolId, String schoolName) {
-        LinearLayout content = column();
 
-        content.addView(header("إدارة المستويات", "🏫"));
-        content.addView(info("المؤسسة", schoolName));
+        root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setBackgroundColor(background);
 
-        content.addView(mainButton(
-                "＋   إضافة مستوى جديد",
-                () -> addLevel(schoolId, schoolName)
+        root.addView(
+                header(
+                        schoolName,
+                        "إدارة المستويات التعليمية"
+                )
+        );
+
+        ScrollView scroll = new ScrollView(activity);
+
+        content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(20));
+
+        scroll.addView(content);
+
+        root.addView(
+                scroll,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        0,
+                        1
+                )
+        );
+
+        Button addButton = mainButton("＋ إضافة مستوى");
+        addButton.setOnClickListener(
+                v -> addLevel(schoolId, schoolName)
+        );
+
+        Button backButton = backButton("العودة إلى المؤسسات");
+        backButton.setOnClickListener(v -> showSchools());
+
+        root.addView(addButton, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(50)
         ));
 
+        root.addView(backButton, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(46)
+        ));
+
+        LinearLayout.LayoutParams bottomParams =
+                (LinearLayout.LayoutParams) backButton.getLayoutParams();
+
+        bottomParams.setMargins(
+                dp(16), dp(8), dp(16), dp(12)
+        );
+
+        backButton.setLayoutParams(bottomParams);
+
+        LinearLayout.LayoutParams addParams =
+                (LinearLayout.LayoutParams) addButton.getLayoutParams();
+
+        addParams.setMargins(
+                dp(16), dp(10), dp(16), 0
+        );
+
+        addButton.setLayoutParams(addParams);
+
+        activity.setContentView(root);
+
+        loadLevels(schoolId, schoolName);
+    }
+
+    private void loadLevels(long schoolId, String schoolName) {
+
+        content.removeAllViews();
+
+        SQLiteDatabase db = helper.getReadableDatabase();
+        Cursor cursor = null;
+
         try {
-            Cursor c = helper.getReadableDatabase().rawQuery(
+            cursor = db.rawQuery(
                     "SELECT id, name FROM school_levels " +
-                    "WHERE school_id=? ORDER BY id DESC",
+                    "WHERE school_id=? ORDER BY id ASC",
                     new String[]{String.valueOf(schoolId)}
             );
 
-            try {
-                if (c.moveToFirst()) {
-                    do {
-                        long levelId = c.getLong(0);
-                        String levelName = c.getString(1);
+            if (cursor.getCount() == 0) {
+                TextView empty = text(
+                        "لا توجد مستويات مضافة لهذه المؤسسة",
+                        15,
+                        muted,
+                        false
+                );
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(0, dp(35), 0, dp(35));
+                content.addView(empty);
+                return;
+            }
 
-                        content.addView(levelCard(
+            while (cursor.moveToNext()) {
+
+                long levelId = cursor.getLong(0);
+                String levelName = cursor.getString(1);
+
+                LinearLayout card = premiumCard();
+
+                LinearLayout row = new LinearLayout(activity);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+
+                TextView name = text(
+                        levelName,
+                        18,
+                        navy,
+                        true
+                );
+
+                row.addView(
+                        name,
+                        new LinearLayout.LayoutParams(
+                                0,
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                1
+                        )
+                );
+
+                Button settings = smallButton("⚙");
+                settings.setOnClickListener(
+                        v -> showLevelSettings(
                                 schoolId,
                                 schoolName,
                                 levelId,
                                 levelName
-                        ));
-                    } while (c.moveToNext());
-                } else {
-                    content.addView(info(
-                            "ℹ",
-                            "لا توجد مستويات. أضف المستوى الأول."
-                    ));
-                }
-            } finally {
-                c.close();
+                        )
+                );
+
+                row.addView(settings);
+                card.addView(row);
+
+                Button open = mainButton("إدارة أفواج المستوى");
+                open.setOnClickListener(
+                        v -> showGroups(
+                                schoolId,
+                                schoolName,
+                                levelName
+                        )
+                );
+
+                LinearLayout.LayoutParams p =
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                dp(44)
+                        );
+
+                p.setMargins(0, dp(12), 0, 0);
+                card.addView(open, p);
+
+                content.addView(card, cardParams());
             }
 
         } catch (Exception e) {
             showError("تعذر تحميل المستويات", e);
+
+        } finally {
+            if (cursor != null) cursor.close();
         }
-
-        content.addView(backButton(this::showSchools));
-
-        activity.setContentView(scroll(content));
     }
 
-    private View levelCard(
-            long schoolId,
-            String schoolName,
-            long levelId,
-            String levelName
-    ) {
-        LinearLayout card = premiumCard();
-
-        TextView title = label(
-                "📚   " + levelName,
-                dark,
-                19,
-                true
-        );
-        card.addView(title);
-
-        card.addView(mainButton(
-                "إدارة الأفواج",
-                () -> showGroups(
-                        schoolId,
-                        schoolName,
-                        levelName
-                )
-        ));
-
-        LinearLayout actions = new LinearLayout(activity);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER);
-
-        Button edit = actionButton(
-                "تعديل",
-                () -> showLevelSettings(
-                        schoolId,
-                        schoolName,
-                        levelId,
-                        levelName
-                )
-        );
-
-        actions.addView(edit);
-        card.addView(actions);
-
-        return card;
-    }
-
-    private void showLevelSettings(
-            long schoolId,
-            String schoolName,
-            long levelId,
-            String levelName
-    ) {
-        String[] options = {
-                "تعديل اسم المستوى",
-                "حذف المستوى"
-        };
-
-        new AlertDialog.Builder(activity)
-                .setTitle(levelName)
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) {
-                        verifyIdentity(() -> editLevel(
-                                schoolId,
-                                schoolName,
-                                levelId,
-                                levelName
-                        ));
-                    } else {
-                        verifyIdentity(() -> confirmDeleteLevel(
-                                schoolId,
-                                schoolName,
-                                levelId,
-                                levelName
-                        ));
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
-    }
-
-    // =========================================================
+    // =========================
     // إضافة مستوى
-    // =========================================================
+    // =========================
 
     private void addLevel(long schoolId, String schoolName) {
-        EditText nameInput = field("اسم المستوى");
 
-        LinearLayout box = formBox();
-        box.addView(nameInput);
+        EditText input = field("اسم المستوى");
 
         new AlertDialog.Builder(activity)
-                .setTitle("إضافة مستوى")
-                .setView(box)
+                .setTitle("إضافة مستوى جديد")
+                .setView(formBox(input))
                 .setPositiveButton("حفظ", (dialog, which) -> {
-                    String name = nameInput.getText()
+
+                    String name = input.getText()
                             .toString()
                             .trim();
 
@@ -1014,30 +955,64 @@ public class SchoolManager {
                     values.put("name", name);
                     values.put("created_at", currentDateTime());
 
-                    try {
-                        helper.getWritableDatabase().insertOrThrow(
-                                "school_levels",
-                                null,
-                                values
-                        );
+                    long result = helper.getWritableDatabase()
+                            .insert("school_levels", null, values);
 
+                    if (result == -1) {
+                        toast("هذا المستوى موجود مسبقاً أو تعذرت إضافته");
+                    } else {
                         toast("تمت إضافة المستوى");
                         showLevels(schoolId, schoolName);
-
-                    } catch (Exception e) {
-                        showError(
-                                "تعذرت إضافة المستوى. ربما يوجد مستوى بالاسم نفسه.",
-                                e
-                        );
                     }
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-    // =========================================================
-    // تعديل اسم المستوى
-    // =========================================================
+    // =========================
+    // إعدادات المستوى
+    // =========================
+
+    private void showLevelSettings(
+            long schoolId,
+            String schoolName,
+            long levelId,
+            String levelName
+    ) {
+
+        String[] options = {
+                "تعديل اسم المستوى",
+                "حذف المستوى"
+        };
+
+        new AlertDialog.Builder(activity)
+                .setTitle(levelName)
+                .setItems(options, (dialog, which) -> {
+
+                    if (which == 0) {
+                        verifyIdentity(
+                                () -> editLevel(
+                                        schoolId,
+                                        schoolName,
+                                        levelId,
+                                        levelName
+                                )
+                        );
+
+                    } else if (which == 1) {
+                        verifyIdentity(
+                                () -> confirmDeleteLevel(
+                                        schoolId,
+                                        schoolName,
+                                        levelId,
+                                        levelName
+                                )
+                        );
+                    }
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
 
     private void editLevel(
             long schoolId,
@@ -1045,17 +1020,16 @@ public class SchoolManager {
             long levelId,
             String oldName
     ) {
-        EditText nameInput = field("اسم المستوى");
-        nameInput.setText(oldName);
 
-        LinearLayout box = formBox();
-        box.addView(nameInput);
+        EditText input = field("اسم المستوى الجديد");
+        input.setText(oldName);
 
         new AlertDialog.Builder(activity)
                 .setTitle("تعديل المستوى")
-                .setView(box)
+                .setView(formBox(input))
                 .setPositiveButton("حفظ", (dialog, which) -> {
-                    String newName = nameInput.getText()
+
+                    String newName = input.getText()
                             .toString()
                             .trim();
 
@@ -1066,15 +1040,15 @@ public class SchoolManager {
 
                     SQLiteDatabase db = helper.getWritableDatabase();
 
+                    db.beginTransaction();
+
                     try {
-                        db.beginTransaction();
+                        ContentValues values = new ContentValues();
+                        values.put("name", newName);
 
-                        ContentValues levelValues = new ContentValues();
-                        levelValues.put("name", newName);
-
-                        db.update(
+                        int changed = db.update(
                                 "school_levels",
-                                levelValues,
+                                values,
                                 "id=? AND school_id=?",
                                 new String[]{
                                         String.valueOf(levelId),
@@ -1082,24 +1056,33 @@ public class SchoolManager {
                                 }
                         );
 
-                        ContentValues groupValues = new ContentValues();
-                        groupValues.put("level", newName);
+                        if (changed > 0) {
 
-                        db.update(
-                                "groups_table",
-                                groupValues,
-                                "school_id=? AND level=?",
-                                new String[]{
-                                        String.valueOf(schoolId),
-                                        oldName
-                                }
-                        );
+                            ContentValues groupValues =
+                                    new ContentValues();
 
-                        db.setTransactionSuccessful();
+                            groupValues.put("level", newName);
 
-                        toast("تم تعديل المستوى");
+                            db.update(
+                                    "groups_table",
+                                    groupValues,
+                                    "school_id=? AND level=?",
+                                    new String[]{
+                                            String.valueOf(schoolId),
+                                            oldName
+                                    }
+                            );
+
+                            db.setTransactionSuccessful();
+                            toast("تم تعديل اسم المستوى");
+
+                        } else {
+                            toast("المستوى غير موجود");
+                        }
+
                     } catch (Exception e) {
                         showError("تعذر تعديل المستوى", e);
+
                     } finally {
                         db.endTransaction();
                     }
@@ -1110,9 +1093,9 @@ public class SchoolManager {
                 .show();
     }
 
-    // =========================================================
-    // حذف المستوى والأفواج التابعة له
-    // =========================================================
+    // =========================
+    // حذف المستوى
+    // =========================
 
     private void confirmDeleteLevel(
             long schoolId,
@@ -1120,20 +1103,22 @@ public class SchoolManager {
             long levelId,
             String levelName
     ) {
+
         new AlertDialog.Builder(activity)
                 .setTitle("حذف المستوى")
                 .setMessage(
-                        "هل تريد حذف المستوى «" + levelName + "»؟\n\n" +
-                        "سيتم حذف جميع الأفواج التابعة له، " +
-                        "وكذلك حصصها ومدفوعاتها.\n\n" +
-                        "لا يمكن التراجع عن هذا الإجراء."
+                        "هل تريد حذف المستوى:\n" +
+                        levelName +
+                        "\n\nسيتم حذف جميع الأفواج والحصص " +
+                        "والسجلات المرتبطة بهذه الأفواج نهائياً."
                 )
-                .setPositiveButton("حذف", (dialog, which) -> {
+                .setPositiveButton("حذف نهائياً", (dialog, which) -> {
+
                     SQLiteDatabase db = helper.getWritableDatabase();
 
-                    try {
-                        db.beginTransaction();
+                    db.beginTransaction();
 
+                    try {
                         db.delete(
                                 "groups_table",
                                 "school_id=? AND level=?",
@@ -1143,7 +1128,7 @@ public class SchoolManager {
                                 }
                         );
 
-                        db.delete(
+                        int deleted = db.delete(
                                 "school_levels",
                                 "id=? AND school_id=?",
                                 new String[]{
@@ -1154,10 +1139,15 @@ public class SchoolManager {
 
                         db.setTransactionSuccessful();
 
-                        toast("تم حذف المستوى والأفواج التابعة له");
+                        if (deleted > 0) {
+                            toast("تم حذف المستوى والأفواج التابعة له");
+                        } else {
+                            toast("المستوى غير موجود");
+                        }
 
                     } catch (Exception e) {
                         showError("تعذر حذف المستوى", e);
+
                     } finally {
                         db.endTransaction();
                     }
@@ -1168,32 +1158,89 @@ public class SchoolManager {
                 .show();
     }
 
-    // =========================================================
+    // =========================
     // عرض أفواج المستوى
-    // =========================================================
+    // =========================
 
     private void showGroups(
             long schoolId,
             String schoolName,
             String levelName
     ) {
-        LinearLayout content = column();
 
-        content.addView(header("إدارة الأفواج", "👥"));
-        content.addView(info("المؤسسة", schoolName));
-        content.addView(info("المستوى", levelName));
+        root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setBackgroundColor(background);
 
-        content.addView(mainButton(
-                "＋   إضافة فوج جديد",
-                () -> addGroup(
-                        schoolId,
+        root.addView(
+                header(
                         schoolName,
-                        levelName
+                        "أفواج " + levelName
                 )
-        ));
+        );
+
+        ScrollView scroll = new ScrollView(activity);
+
+        content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(16), dp(16), dp(20));
+
+        scroll.addView(content);
+
+        root.addView(
+                scroll,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        0,
+                        1
+                )
+        );
+
+        Button add = mainButton("＋ إضافة فوج");
+        add.setOnClickListener(
+                v -> addGroup(schoolId, schoolName, levelName)
+        );
+
+        Button back = backButton("العودة إلى المستويات");
+        back.setOnClickListener(
+                v -> showLevels(schoolId, schoolName)
+        );
+
+        LinearLayout.LayoutParams p1 =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(50)
+                );
+        p1.setMargins(dp(16), dp(8), dp(16), 0);
+        root.addView(add, p1);
+
+        LinearLayout.LayoutParams p2 =
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(46)
+                );
+        p2.setMargins(dp(16), dp(8), dp(16), dp(12));
+        root.addView(back, p2);
+
+        activity.setContentView(root);
+
+        loadGroups(schoolId, schoolName, levelName);
+    }
+
+    private void loadGroups(
+            long schoolId,
+            String schoolName,
+            String levelName
+    ) {
+
+        content.removeAllViews();
+
+        SQLiteDatabase db = helper.getReadableDatabase();
+        Cursor cursor = null;
 
         try {
-            Cursor c = helper.getReadableDatabase().rawQuery(
+            cursor = db.rawQuery(
                     "SELECT id, group_name FROM groups_table " +
                     "WHERE school_id=? AND level=? ORDER BY id DESC",
                     new String[]{
@@ -1202,168 +1249,86 @@ public class SchoolManager {
                     }
             );
 
-            try {
-                if (c.moveToFirst()) {
-                    do {
-                        long groupId = c.getLong(0);
-                        String groupName = c.getString(1);
+            if (cursor.getCount() == 0) {
+                TextView empty = text(
+                        "لا توجد أفواج في هذا المستوى",
+                        15,
+                        muted,
+                        false
+                );
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(0, dp(35), 0, dp(35));
+                content.addView(empty);
+                return;
+            }
 
-                        content.addView(groupCard(
+            while (cursor.moveToNext()) {
+
+                long groupId = cursor.getLong(0);
+                String groupName = cursor.getString(1);
+
+                LinearLayout card = premiumCard();
+
+                TextView name = text(
+                        groupName,
+                        18,
+                        navy,
+                        true
+                );
+
+                card.addView(name);
+
+                Button open = mainButton("فتح الفوج");
+                open.setOnClickListener(v ->
+                        new GroupManager(
+                                activity,
                                 schoolId,
                                 schoolName,
-                                levelName,
-                                groupId,
-                                groupName
-                        ));
+                                levelName
+                        ).showGroupMenu(groupId, groupName)
+                );
 
-                    } while (c.moveToNext());
-                } else {
-                    content.addView(info(
-                            "ℹ",
-                            "لا توجد أفواج في هذا المستوى."
-                    ));
-                }
-            } finally {
-                c.close();
+                LinearLayout.LayoutParams p =
+                        new LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                dp(45)
+                        );
+                p.setMargins(0, dp(12), 0, 0);
+
+                card.addView(open, p);
+                content.addView(card, cardParams());
             }
 
         } catch (Exception e) {
             showError("تعذر تحميل الأفواج", e);
+
+        } finally {
+            if (cursor != null) cursor.close();
         }
-
-        content.addView(backButton(
-                () -> showLevels(schoolId, schoolName)
-        ));
-
-        activity.setContentView(scroll(content));
     }
 
-    private View groupCard(
-            long schoolId,
-            String schoolName,
-            String levelName,
-            long groupId,
-            String groupName
-    ) {
-        LinearLayout card = premiumCard();
-
-        card.addView(label(
-                "👥   " + groupName,
-                dark,
-                19,
-                true
-        ));
-
-        card.addView(mainButton(
-                "فتح إدارة الفوج",
-                () -> openGroup(
-                        schoolId,
-                        schoolName,
-                        levelName,
-                        groupId,
-                        groupName
-                )
-        ));
-
-        Button settings = actionButton(
-                "⚙ إعدادات الفوج",
-                () -> showGroupSettings(
-                        schoolId,
-                        schoolName,
-                        levelName,
-                        groupId,
-                        groupName
-                )
-        );
-
-        card.addView(settings);
-
-        return card;
-    }
-
-    // =========================================================
-    // فتح الفوج
-    // =========================================================
-
-    private void openGroup(
-            long schoolId,
-            String schoolName,
-            String levelName,
-            long groupId,
-            String groupName
-    ) {
-        new GroupManager(
-                activity,
-                schoolId,
-                schoolName,
-                levelName
-        ).showGroupMenu(groupId, groupName);
-    }
-
-    // =========================================================
-    // إعدادات الفوج
-    // =========================================================
-
-    private void showGroupSettings(
-            long schoolId,
-            String schoolName,
-            String levelName,
-            long groupId,
-            String groupName
-    ) {
-        String[] options = {
-                "تعديل اسم الفوج",
-                "حذف الفوج"
-        };
-
-        new AlertDialog.Builder(activity)
-                .setTitle(groupName)
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) {
-                        verifyIdentity(() -> editGroup(
-                                schoolId,
-                                schoolName,
-                                levelName,
-                                groupId,
-                                groupName
-                        ));
-                    } else {
-                        verifyIdentity(() -> confirmDeleteGroup(
-                                schoolId,
-                                schoolName,
-                                levelName,
-                                groupId,
-                                groupName
-                        ));
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
-    }
-
-    // =========================================================
+    // =========================
     // إضافة فوج
-    // =========================================================
+    // =========================
 
     private void addGroup(
             long schoolId,
             String schoolName,
             String levelName
     ) {
-        EditText nameInput = field("اسم الفوج");
 
-        LinearLayout box = formBox();
-        box.addView(nameInput);
+        EditText name = field("اسم الفوج");
 
         new AlertDialog.Builder(activity)
                 .setTitle("إضافة فوج جديد")
-                .setView(box)
+                .setView(formBox(name))
                 .setPositiveButton("حفظ", (dialog, which) -> {
-                    String name = nameInput.getText()
+
+                    String groupName = name.getText()
                             .toString()
                             .trim();
 
-                    if (name.isEmpty()) {
+                    if (groupName.isEmpty()) {
                         toast("يرجى إدخال اسم الفوج");
                         return;
                     }
@@ -1371,220 +1336,153 @@ public class SchoolManager {
                     ContentValues values = new ContentValues();
                     values.put("school_id", schoolId);
                     values.put("level", levelName);
-                    values.put("group_name", name);
+                    values.put("group_name", groupName);
                     values.put("created_at", currentDateTime());
 
-                    try {
-                        helper.getWritableDatabase().insertOrThrow(
-                                "groups_table",
-                                null,
-                                values
-                        );
+                    long result = helper.getWritableDatabase()
+                            .insert("groups_table", null, values);
 
+                    if (result == -1) {
+                        toast("تعذرت إضافة الفوج");
+                    } else {
                         toast("تمت إضافة الفوج");
-
-                        showGroups(
-                                schoolId,
-                                schoolName,
-                                levelName
-                        );
-
-                    } catch (Exception e) {
-                        showError("تعذرت إضافة الفوج", e);
+                        showGroups(schoolId, schoolName, levelName);
                     }
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
-
-    // =========================================================
-    // تعديل اسم الفوج
-    // =========================================================
-
-    private void editGroup(
-            long schoolId,
-            String schoolName,
-            String levelName,
-            long groupId,
-            String oldName
-    ) {
-        EditText nameInput = field("اسم الفوج");
-        nameInput.setText(oldName);
-
-        LinearLayout box = formBox();
-        box.addView(nameInput);
-
-        new AlertDialog.Builder(activity)
-                .setTitle("تعديل اسم الفوج")
-                .setView(box)
-                .setPositiveButton("حفظ", (dialog, which) -> {
-                    String newName = nameInput.getText()
-                            .toString()
-                            .trim();
-
-                    if (newName.isEmpty()) {
-                        toast("اسم الفوج مطلوب");
-                        return;
-                    }
-
-                    ContentValues values = new ContentValues();
-                    values.put("group_name", newName);
-
-                    try {
-                        int updated = helper.getWritableDatabase().update(
-                                "groups_table",
-                                values,
-                                "id=? AND school_id=?",
-                                new String[]{
-                                        String.valueOf(groupId),
-                                        String.valueOf(schoolId)
-                                }
-                        );
-
-                        toast(updated > 0
-                                ? "تم تعديل اسم الفوج"
-                                : "لم يتم العثور على الفوج");
-
-                        showGroups(
-                                schoolId,
-                                schoolName,
-                                levelName
-                        );
-
-                    } catch (Exception e) {
-                        showError("تعذر تعديل الفوج", e);
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
-    }
-
-    // =========================================================
-    // حذف الفوج
-    // =========================================================
-    private void confirmDeleteGroup(
-            long schoolId,
-            String schoolName,
-            String levelName,
-            long groupId,
-            String groupName
-    ) {
-        new AlertDialog.Builder(activity)
-                .setTitle("حذف الفوج")
-                .setMessage(
-                        "هل تريد حذف الفوج «" + groupName + "»؟\n\n" +
-                        "سيتم حذف حصص الفوج ومدفوعاته والتلاميذ " +
-                        "المرتبطين به من جدول الربط.\n\n" +
-                        "لا يمكن التراجع عن هذا الإجراء."
-                )
-                .setPositiveButton("حذف نهائياً", (dialog, which) -> {
-                    try {
-                        helper.getWritableDatabase().delete(
-                                "groups_table",
-                                "id=? AND school_id=?",
-                                new String[]{
-                                        String.valueOf(groupId),
-                                        String.valueOf(schoolId)
-                                }
-                        );
-
-                        toast("تم حذف الفوج");
-
-                        showGroups(
-                                schoolId,
-                                schoolName,
-                                levelName
-                        );
-
-                    } catch (Exception e) {
-                        showError("تعذر حذف الفوج", e);
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
-    }
-    
-        // =========================================================
-    // واجهات البحث داخل المؤسسة
-    // =========================================================
+        // =========================
+    // البحث والانتقال المباشر
+    // =========================
 
     public void openSearchSchool(long schoolId) {
-        showLevels(schoolId, getSchoolName(schoolId));
+
+        Cursor cursor = null;
+
+        try {
+            cursor = helper.getReadableDatabase().rawQuery(
+                    "SELECT name FROM schools WHERE id=?",
+                    new String[]{String.valueOf(schoolId)}
+            );
+
+            if (cursor.moveToFirst()) {
+                String schoolName = cursor.getString(0);
+                showLevels(schoolId, schoolName);
+            } else {
+                toast("المؤسسة غير موجودة");
+            }
+
+        } catch (Exception e) {
+            showError("تعذر فتح المؤسسة", e);
+
+        } finally {
+            if (cursor != null) cursor.close();
+        }
     }
 
     public void openSearchLevel(long schoolId, String levelName) {
-        showGroups(
-                schoolId,
-                getSchoolName(schoolId),
-                levelName
-        );
-    }
 
-    public void openSearchGroup(
-            long schoolId,
-            long groupId
-    ) {
-        String schoolName = getSchoolName(schoolId);
-        String groupName = "";
-        String levelName = "";
-
-        Cursor c = helper.getReadableDatabase().rawQuery(
-                "SELECT group_name, level FROM groups_table " +
-                "WHERE id=? AND school_id=?",
-                new String[]{
-                        String.valueOf(groupId),
-                        String.valueOf(schoolId)
-                }
-        );
+        Cursor cursor = null;
 
         try {
-            if (c.moveToFirst()) {
-                groupName = c.getString(0);
-                levelName = c.getString(1);
-            }
-        } finally {
-            c.close();
-        }
+            cursor = helper.getReadableDatabase().rawQuery(
+                    "SELECT name FROM schools WHERE id=?",
+                    new String[]{String.valueOf(schoolId)}
+            );
 
-        if (!groupName.isEmpty()) {
-            new GroupManager(
-                    activity,
-                    schoolId,
-                    schoolName,
-                    levelName
-            ).openSearchGroup(groupId, groupName);
+            if (cursor.moveToFirst()) {
+                showGroups(
+                        schoolId,
+                        cursor.getString(0),
+                        levelName
+                );
+            } else {
+                toast("المؤسسة غير موجودة");
+            }
+
+        } catch (Exception e) {
+            showError("تعذر فتح المستوى", e);
+
+        } finally {
+            if (cursor != null) cursor.close();
         }
     }
 
-    public void openSearchStudent(
-            long schoolId,
-            long studentId
-    ) {
-        String schoolName = getSchoolName(schoolId);
-        String studentName = "";
+    public void openSearchGroup(long schoolId, long groupId) {
 
-        Cursor c = helper.getReadableDatabase().rawQuery(
-                "SELECT name FROM students WHERE id=? AND school_id=?",
-                new String[]{
-                        String.valueOf(studentId),
-                        String.valueOf(schoolId)
-                }
-        );
+        Cursor cursor = null;
 
         try {
-            if (c.moveToFirst()) {
-                studentName = c.getString(0);
-            }
-        } finally {
-            c.close();
-        }
+            cursor = helper.getReadableDatabase().rawQuery(
+                    "SELECT s.name, g.level, g.group_name " +
+                    "FROM groups_table g " +
+                    "INNER JOIN schools s ON s.id=g.school_id " +
+                    "WHERE g.id=? AND g.school_id=?",
+                    new String[]{
+                            String.valueOf(groupId),
+                            String.valueOf(schoolId)
+                    }
+            );
 
-        if (!studentName.isEmpty()) {
-            new IndividualManager(
-                    activity,
-                    schoolId,
-                    schoolName
-            ).openSearchStudent(studentId, studentName);
+            if (cursor.moveToFirst()) {
+
+                String schoolName = cursor.getString(0);
+                String levelName = cursor.getString(1);
+                String groupName = cursor.getString(2);
+
+                new GroupManager(
+                        activity,
+                        schoolId,
+                        schoolName,
+                        levelName
+                ).openSearchGroup(groupId, groupName);
+
+            } else {
+                toast("الفوج غير موجود");
+            }
+
+        } catch (Exception e) {
+            showError("تعذر فتح الفوج", e);
+
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+    }
+
+    public void openSearchStudent(long schoolId, long studentId) {
+
+        Cursor cursor = null;
+
+        try {
+            cursor = helper.getReadableDatabase().rawQuery(
+                    "SELECT name FROM students " +
+                    "WHERE id=? AND school_id=?",
+                    new String[]{
+                            String.valueOf(studentId),
+                            String.valueOf(schoolId)
+                    }
+            );
+
+            if (cursor.moveToFirst()) {
+
+                String studentName = cursor.getString(0);
+
+                new IndividualManager(
+                        activity,
+                        studentId,
+                        studentName
+                ).openSearchStudent(studentId, studentName);
+
+            } else {
+                toast("الطالب غير موجود");
+            }
+
+        } catch (Exception e) {
+            showError("تعذر فتح الطالب", e);
+
+        } finally {
+            if (cursor != null) cursor.close();
         }
     }
 
@@ -1593,39 +1491,47 @@ public class SchoolManager {
             long groupId,
             long sessionId
     ) {
-        String schoolName = getSchoolName(schoolId);
-        String groupName = "";
-        String levelName = "";
 
-        Cursor c = helper.getReadableDatabase().rawQuery(
-                "SELECT group_name, level FROM groups_table " +
-                "WHERE id=? AND school_id=?",
-                new String[]{
-                        String.valueOf(groupId),
-                        String.valueOf(schoolId)
-                }
-        );
+        Cursor cursor = null;
 
         try {
-            if (c.moveToFirst()) {
-                groupName = c.getString(0);
-                levelName = c.getString(1);
-            }
-        } finally {
-            c.close();
-        }
-
-        if (!groupName.isEmpty()) {
-            new GroupManager(
-                    activity,
-                    schoolId,
-                    schoolName,
-                    levelName
-            ).openSearchSession(
-                    groupId,
-                    groupName,
-                    sessionId
+            cursor = helper.getReadableDatabase().rawQuery(
+                    "SELECT s.name, g.level, g.group_name " +
+                    "FROM groups_table g " +
+                    "INNER JOIN schools s ON s.id=g.school_id " +
+                    "WHERE g.id=? AND g.school_id=?",
+                    new String[]{
+                            String.valueOf(groupId),
+                            String.valueOf(schoolId)
+                    }
             );
+
+            if (cursor.moveToFirst()) {
+
+                String schoolName = cursor.getString(0);
+                String levelName = cursor.getString(1);
+                String groupName = cursor.getString(2);
+
+                new GroupManager(
+                        activity,
+                        schoolId,
+                        schoolName,
+                        levelName
+                ).openSearchSession(
+                        groupId,
+                        groupName,
+                        sessionId
+                );
+
+            } else {
+                toast("الفوج غير موجود");
+            }
+
+        } catch (Exception e) {
+            showError("تعذر فتح الحصة الجماعية", e);
+
+        } finally {
+            if (cursor != null) cursor.close();
         }
     }
 
@@ -1635,76 +1541,324 @@ public class SchoolManager {
             String studentName,
             long sessionId
     ) {
-        new IndividualManager(
-                activity,
-                schoolId,
-                getSchoolName(schoolId)
-        ).openSearchSession(
-                studentId,
-                studentName,
-                sessionId
-        );
-    }
 
-    private String getSchoolName(long schoolId) {
-        Cursor c = helper.getReadableDatabase().rawQuery(
-                "SELECT name FROM schools WHERE id=?",
-                new String[]{String.valueOf(schoolId)}
-        );
+        Cursor cursor = null;
 
         try {
-            if (c.moveToFirst()) {
-                return c.getString(0);
+            cursor = helper.getReadableDatabase().rawQuery(
+                    "SELECT name FROM students " +
+                    "WHERE id=? AND school_id=?",
+                    new String[]{
+                            String.valueOf(studentId),
+                            String.valueOf(schoolId)
+                    }
+            );
+
+            if (cursor.moveToFirst()) {
+
+                String actualName = cursor.getString(0);
+
+                new IndividualManager(
+                        activity,
+                        studentId,
+                        actualName
+                ).openSearchSession(
+                        studentId,
+                        actualName,
+                        sessionId
+                );
+
+            } else {
+                toast("الطالب غير موجود");
             }
-            return "";
+
+        } catch (Exception e) {
+            showError("تعذر فتح الحصة الفردية", e);
+
         } finally {
-            c.close();
+            if (cursor != null) cursor.close();
         }
     }
 
-    // =========================================================
-    // إنشاء الواجهات الأساسية
-    // =========================================================
+    // =========================
+    // اختيار فترة الحصيلة
+    // =========================
+
+    private void showGroupPeriodPicker(
+            long schoolId,
+            String schoolName
+    ) {
+
+        LinearLayout box = formBox();
+
+        EditText startInput = field("تاريخ البداية yyyy-MM-dd");
+        EditText endInput = field("تاريخ النهاية yyyy-MM-dd");
+
+        box.addView(startInput);
+        box.addView(endInput);
+
+        new AlertDialog.Builder(activity)
+                .setTitle("تحديد فترة الحصيلة")
+                .setView(box)
+                .setPositiveButton("عرض الحصيلة", (dialog, which) -> {
+
+                    String start = startInput.getText()
+                            .toString().trim();
+
+                    String end = endInput.getText()
+                            .toString().trim();
+
+                    if (!isValidDate(start) || !isValidDate(end)) {
+                        toast("أدخل التاريخ بصيغة yyyy-MM-dd");
+                        return;
+                    }
+
+                    if (start.compareTo(end) > 0) {
+                        toast("تاريخ البداية يجب أن يسبق تاريخ النهاية");
+                        return;
+                    }
+
+                    showGroupPeriodSummary(
+                            schoolId,
+                            schoolName,
+                            start,
+                            end
+                    );
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private boolean isValidDate(String value) {
+
+        if (value == null || !value.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            return false;
+        }
+
+        SimpleDateFormat format =
+                new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+
+        format.setLenient(false);
+
+        try {
+            Date date = format.parse(value);
+
+            return date != null &&
+                    format.format(date).equals(value);
+
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void setStartOfDay(Calendar calendar) {
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+    }
+
+    // =========================
+    // مكونات الواجهة
+    // =========================
 
     private LinearLayout screen() {
-        LinearLayout layout = new LinearLayout(activity);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setBackgroundColor(background);
-        layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        layout.setPadding(dp(16), dp(16), dp(16), dp(16));
-        return layout;
-    }
 
-    private LinearLayout column() {
         LinearLayout layout = new LinearLayout(activity);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        layout.setPadding(dp(16), dp(16), dp(16), dp(16));
         layout.setBackgroundColor(background);
+
         return layout;
-    }
-
-    private LinearLayout formBox() {
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18), dp(12), dp(18), dp(8));
-        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        return box;
-    }
-
-    private LinearLayout formBox(View child) {
-        LinearLayout box = formBox();
-        box.addView(child);
-        return box;
     }
 
     private LinearLayout premiumCard() {
+
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        card.setBackground(round(Color.WHITE, border, 18));
-        card.setElevation(dp(3));
+        card.setPadding(dp(16), dp(15), dp(16), dp(15));
+        card.setBackground(rounded(Color.WHITE, border, 16));
+        card.setElevation(dp(2));
+
+        return card;
+    }
+
+    private LinearLayout formBox(View... views) {
+
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        box.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+        if (views != null) {
+            for (View view : views) {
+                if (view != null) {
+                    LinearLayout.LayoutParams params =
+                            new LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT
+                            );
+
+                    params.setMargins(0, dp(5), 0, dp(8));
+                    box.addView(view, params);
+                }
+            }
+        }
+
+        return box;
+    }
+
+    private LinearLayout header(
+            String title,
+            String subtitle
+    ) {
+
+        LinearLayout layout = new LinearLayout(activity);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setGravity(Gravity.CENTER);
+        layout.setPadding(dp(18), dp(22), dp(18), dp(22));
+        layout.setBackground(rounded(navy, 0, 0));
+
+        TextView titleView = text(
+                title,
+                21,
+                Color.WHITE,
+                true
+        );
+        titleView.setGravity(Gravity.CENTER);
+
+        TextView subtitleView = text(
+                subtitle,
+                13,
+                gold,
+                false
+        );
+        subtitleView.setGravity(Gravity.CENTER);
+        subtitleView.setPadding(0, dp(7), 0, 0);
+
+        layout.addView(titleView);
+        layout.addView(subtitleView);
+
+        return layout;
+    }
+
+    private TextView text(
+            String value,
+            float size,
+            int color,
+            boolean bold
+    ) {
+
+        TextView view = new TextView(activity);
+        view.setText(value == null ? "" : value);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setFontFeatureSettings("kern");
+
+        view.setTypeface(
+                Typeface.create(
+                        "sans-serif",
+                        bold ? Typeface.BOLD : Typeface.NORMAL
+                )
+        );
+
+        view.setIncludeFontPadding(true);
+
+        return view;
+    }
+
+    private EditText field(String hint) {
+
+        EditText input = new EditText(activity);
+        input.setHint(hint);
+        input.setTextSize(15);
+        input.setSingleLine(true);
+        input.setTextColor(dark);
+        input.setHintTextColor(muted);
+        input.setPadding(dp(13), dp(10), dp(13), dp(10));
+        input.setBackground(rounded(Color.WHITE, border, 10));
+
+        return input;
+    }
+
+    private Button mainButton(String title) {
+
+        Button button = new Button(activity);
+        button.setText(title);
+        button.setTextSize(14);
+        button.setTextColor(Color.WHITE);
+        button.setAllCaps(false);
+        button.setTypeface(
+                Typeface.create("sans-serif-medium", Typeface.BOLD)
+        );
+        button.setBackground(rounded(blue, blue, 12));
+
+        return button;
+    }
+
+    private Button smallButton(String title) {
+
+        Button button = new Button(activity);
+        button.setText(title);
+        button.setTextSize(15);
+        button.setTextColor(navy);
+        button.setAllCaps(false);
+        button.setMinWidth(dp(45));
+        button.setBackground(rounded(
+                background,
+                border,
+                10
+        ));
+
+        return button;
+    }
+
+    private Button backButton(String title) {
+
+        Button button = new Button(activity);
+        button.setText(title);
+        button.setTextSize(13);
+        button.setTextColor(navy);
+        button.setAllCaps(false);
+        button.setBackground(rounded(
+                Color.WHITE,
+                border,
+                12
+        ));
+
+        return button;
+    }
+
+    private LinearLayout financialCard(
+            String title,
+            double amount,
+            int color
+    ) {
+
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(rounded(Color.WHITE, border, 12));
+
+        TextView label = text(
+                title,
+                13,
+                muted,
+                false
+        );
+
+        TextView value = text(
+                String.format(Locale.US, "%,.2f دج", amount),
+                19,
+                color,
+                true
+        );
+
+        value.setPadding(0, dp(7), 0, 0);
+
+        card.addView(label);
+        card.addView(value);
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
@@ -1712,376 +1866,113 @@ public class SchoolManager {
                         LinearLayout.LayoutParams.WRAP_CONTENT
                 );
 
-        params.setMargins(0, 0, 0, dp(14));
+        params.setMargins(0, dp(6), 0, dp(6));
         card.setLayoutParams(params);
 
         return card;
     }
 
-    // =========================================================
-    // العناوين
-    // =========================================================
-
-    private View header(String title) {
-        return header(title, "");
-    }
-
-    private View header(String title, String symbol) {
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
-        box.setPadding(dp(18), dp(22), dp(18), dp(22));
-        box.setBackground(round(navy, navy, 20));
-
-        TextView text = label(
-                (symbol == null || symbol.isEmpty()
-                        ? ""
-                        : symbol + "   ") + title,
-                Color.WHITE,
-                21,
-                true
-        );
-
-        text.setGravity(Gravity.CENTER);
-        box.addView(text);
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-
-        params.setMargins(0, 0, 0, dp(16));
-        box.setLayoutParams(params);
-
-        return box;
-    }
-
-    private TextView label(String value) {
-        return label(value, dark, 16, false);
-    }
-
-    private TextView label(
-            String value,
-            int color,
-            int size,
-            boolean bold
-    ) {
-        TextView text = new TextView(activity);
-        text.setText(value);
-        text.setTextColor(color);
-        text.setTextSize(size);
-        text.setGravity(Gravity.CENTER_VERTICAL);
-        text.setTypeface(
-                Typeface.DEFAULT,
-                bold ? Typeface.BOLD : Typeface.NORMAL
-        );
-        text.setPadding(dp(4), dp(7), dp(4), dp(7));
-        text.setTextDirection(View.TEXT_DIRECTION_RTL);
-        return text;
-    }
-
-    // =========================================================
-    // أزرار الواجهة
-    // =========================================================
-
-    private Button mainButton(String title) {
-        return mainButton(title, null);
-    }
-
-    private Button mainButton(
-            String title,
-            Runnable action
-    ) {
-        Button button = new Button(activity);
-        button.setText(title);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(15);
-        button.setAllCaps(false);
-        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setBackground(round(blue, blue, 14));
-        button.setPadding(dp(10), dp(8), dp(10), dp(8));
-
-        if (action != null) {
-            button.setOnClickListener(v -> action.run());
-        }
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-
-        params.setMargins(0, dp(7), 0, dp(7));
-        button.setLayoutParams(params);
-
-        return button;
-    }
-
-    private Button actionButton(
-            String title,
-            Runnable action
-    ) {
-        return actionButton(title, "blue", blue, action);
-    }
-
-    private Button actionButton(
-            String title,
-            String style,
-            int color,
-            Runnable action
-    ) {
-        Button button = new Button(activity);
-        button.setText(title);
-        button.setTextColor(Color.WHITE);
-        button.setTextSize(13);
-        button.setAllCaps(false);
-        button.setBackground(round(color, color, 12));
-        button.setOnClickListener(v -> {
-            if (action != null) {
-                action.run();
-            }
-        });
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        1
-                );
-
-        params.setMargins(dp(4), dp(6), dp(4), dp(6));
-        button.setLayoutParams(params);
-
-        return button;
-    }
-
-    private Button backButton(Runnable action) {
-        Button button = new Button(activity);
-        button.setText("رجوع");
-        button.setTextColor(navy);
-        button.setTextSize(14);
-        button.setAllCaps(false);
-        button.setBackground(round(Color.WHITE, border, 12));
-        button.setOnClickListener(v -> {
-            if (action != null) {
-                action.run();
-            }
-        });
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-
-        params.setMargins(0, dp(16), 0, dp(8));
-        button.setLayoutParams(params);
-
-        return button;
-    }
-
-    // =========================================================
-    // حقول الإدخال
-    // =========================================================
-
-    private EditText field(String hint) {
-        EditText input = new EditText(activity);
-        input.setHint(hint);
-        input.setTextSize(15);
-        input.setTextColor(dark);
-        input.setHintTextColor(muted);
-        input.setSingleLine(true);
-        input.setPadding(dp(12), dp(10), dp(12), dp(10));
-        input.setBackground(round(Color.WHITE, border, 12));
-        input.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        input.setTextDirection(View.TEXT_DIRECTION_RTL);
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                );
-
-        params.setMargins(0, dp(7), 0, dp(7));
-        input.setLayoutParams(params);
-
-        return input;
-    }
-
-    // =========================================================
-    // معلومات المؤسسة
-    // =========================================================
-
-    private LinearLayout info(String value) {
-        return info("", value);
-    }
-
-    private LinearLayout info(
+    private LinearLayout statCard(
             String title,
             String value
     ) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        row.setPadding(dp(10), dp(8), dp(10), dp(8));
 
-        TextView text = label(
-                (title == null || title.isEmpty()
-                        ? ""
-                        : title + " : ") +
-                        (value == null ? "" : value),
-                muted,
-                14,
-                false
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(rounded(Color.WHITE, border, 12));
+
+        card.addView(text(title, 13, muted, false));
+
+        TextView result = text(
+                value,
+                19,
+                navy,
+                true
         );
+        result.setPadding(0, dp(6), 0, 0);
 
-        row.addView(
-                text,
+        card.addView(result);
+
+        LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
-                        0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        1
-                )
-        );
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+
+        params.setMargins(0, dp(6), 0, dp(6));
+        card.setLayoutParams(params);
+
+        return card;
+    }
+
+    private LinearLayout info(
+            String value,
+            String caption
+    ) {
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(10), dp(7), dp(10), dp(7));
+
+        row.addView(text(caption, 12, muted, false));
+        row.addView(text(value, 14, dark, true));
 
         return row;
     }
 
-    private View separator() {
-        View line = new View(activity);
-        line.setBackgroundColor(border);
+    private LinearLayout.LayoutParams cardParams() {
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
-                        dp(1)
+                        LinearLayout.LayoutParams.WRAP_CONTENT
                 );
 
-        params.setMargins(0, dp(8), 0, dp(8));
-        line.setLayoutParams(params);
+        params.setMargins(0, 0, 0, dp(13));
 
-        return line;
+        return params;
     }
 
-    // =========================================================
-    // بطاقات الإحصائيات والمالية
-    // =========================================================
-
-    private View financialCard(
-            String title,
-            double amount,
-            int color
-    ) {
-        LinearLayout card = premiumCard();
-        card.setBackground(round(navy, navy, 18));
-
-        TextView heading = label(
-                title,
-                Color.WHITE,
-                15,
-                false
-        );
-
-        TextView value = label(
-                String.format(Locale.US, "%.2f دج", amount),
-                gold,
-                25,
-                true
-        );
-
-        value.setGravity(Gravity.CENTER);
-
-        card.addView(heading);
-        card.addView(value);
-
-        return card;
-    }
-
-    private View statCard(
-            String title,
-            String value
-    ) {
-        LinearLayout card = premiumCard();
-
-        card.setBackground(round(Color.WHITE, border, 14));
-
-        card.addView(label(
-                title,
-                muted,
-                14,
-                false
-        ));
-
-        TextView number = label(
-                value,
-                blue,
-                23,
-                true
-        );
-
-        number.setGravity(Gravity.CENTER);
-        card.addView(number);
-
-        return card;
-    }
-
-    // =========================================================
-    // أدوات العرض والتنسيق
-    // =========================================================
-
-    private ScrollView scroll(View content) {
-        ScrollView scroll = new ScrollView(activity);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(background);
-        scroll.addView(content);
-        return scroll;
-    }
-
-    private GradientDrawable round(
+    private GradientDrawable rounded(
             int color,
             int strokeColor,
             int radius
     ) {
+
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(dp(radius));
-        drawable.setStroke(dp(1), strokeColor);
+
+        if (strokeColor != 0) {
+            drawable.setStroke(dp(1), strokeColor);
+        }
+
         return drawable;
     }
 
-    private int dp(float value) {
-        return (int) (
-                value * activity.getResources()
-                        .getDisplayMetrics().density + 0.5f
-        );
-    }
-
-    // =========================================================
-    // الحماية بالبصمة أو كلمة المرور
-    // =========================================================
-
-    private void verifyIdentity(Runnable action) {
-        appLock.showBiometricPrompt(action, false);
-    }
-
-    // =========================================================
-    // التاريخ والوقت
-    // =========================================================
+    // =========================
+    // أدوات مساعدة
+    // =========================
 
     private String currentDateTime() {
+
         return new SimpleDateFormat(
                 "yyyy-MM-dd HH:mm:ss",
                 Locale.US
         ).format(new Date());
     }
 
-    // =========================================================
-    // الرسائل والأخطاء
-    // =========================================================
+    private int dp(float value) {
+
+        return (int) (
+                value * activity.getResources()
+                        .getDisplayMetrics().density + 0.5f
+        );
+    }
 
     private void toast(String message) {
+
         Toast.makeText(
                 activity,
                 message,
@@ -2090,23 +1981,20 @@ public class SchoolManager {
     }
 
     private void showError(String message) {
-        new AlertDialog.Builder(activity)
-                .setTitle("تنبيه")
-                .setMessage(message)
-                .setPositiveButton("حسناً", null)
-                .show();
+        toast(message);
     }
 
     private void showError(
             String message,
-            Exception error
+            Exception exception
     ) {
-        String details = error == null
+
+        String details = exception == null
                 ? ""
-                : error.getMessage();
+                : exception.getMessage();
 
         new AlertDialog.Builder(activity)
-                .setTitle("حدث خطأ")
+                .setTitle("خطأ")
                 .setMessage(
                         message +
                         (details == null || details.isEmpty()
@@ -2116,5 +2004,4 @@ public class SchoolManager {
                 .setPositiveButton("حسناً", null)
                 .show();
     }
-
 }
