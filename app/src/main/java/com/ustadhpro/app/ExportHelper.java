@@ -41,6 +41,14 @@ public class ExportHelper {
     private final int CW = 539;
     private final int BOTTOM = 805;
 
+    private final int[] GROUP_WIDTHS = {
+            70, 120, 48, 55, 105, 141
+    };
+
+    private final int[] INDIVIDUAL_WIDTHS = {
+            270, 110, 159
+    };
+
     private final SimpleDateFormat dateFormat =
             new SimpleDateFormat("yyyy-MM-dd", Locale.US);
 
@@ -207,10 +215,17 @@ public class ExportHelper {
 
     private boolean validDates() {
         try {
-            Date a = dateFormat.parse(startDate);
-            Date b = dateFormat.parse(endDate);
+            ParsePosition aPos = new ParsePosition(0);
+            ParsePosition bPos = new ParsePosition(0);
 
-            return a != null && b != null && !a.after(b);
+            Date a = dateFormat.parse(startDate, aPos);
+            Date b = dateFormat.parse(endDate, bPos);
+
+            return a != null && b != null
+                    && aPos.getIndex() == startDate.length()
+                    && bPos.getIndex() == endDate.length()
+                    && !a.after(b);
+
         } catch (Exception e) {
             return false;
         }
@@ -318,24 +333,57 @@ public class ExportHelper {
         return p;
     }
 
-    private void drawText(String value, float x, float top,
-                          int width, int size, int color,
-                          boolean bold, Layout.Alignment alignment) {
+    private StaticLayout makeLayout(
+            String value, int width, int size,
+            int color, boolean bold,
+            Layout.Alignment alignment) {
 
         String text = safe(value);
         TextPaint p = paint(size, color, bold);
 
-        StaticLayout layout = StaticLayout.Builder
+        return StaticLayout.Builder
                 .obtain(text, 0, text.length(), p, Math.max(1, width))
                 .setAlignment(alignment)
                 .setTextDirection(TextDirectionHeuristics.RTL)
                 .setIncludePad(false)
                 .build();
+    }
+
+    private int textHeight(
+            String value, int width, int size, boolean bold) {
+
+        return makeLayout(
+                value, width, size, INK, bold,
+                Layout.Alignment.ALIGN_CENTER
+        ).getHeight();
+    }
+
+    private void drawText(
+            String value, float x, float top,
+            int width, int size, int color,
+            boolean bold, Layout.Alignment alignment) {
+
+        StaticLayout layout = makeLayout(
+                value, width, size, color, bold, alignment
+        );
 
         canvas.save();
         canvas.translate(x, top);
         layout.draw(canvas);
         canvas.restore();
+    }
+
+    private float reportStartY() {
+        float top = 22;
+
+        if (header != null) {
+            float ratio =
+                    (float) header.getHeight() / header.getWidth();
+
+            top += W * ratio + 15;
+        }
+
+        return Math.max(top, 190);
     }
 
     private void startPage(float scale) {
@@ -351,34 +399,49 @@ public class ExportHelper {
         float top = 22;
 
         if (header != null) {
-            float ratio = (float) header.getHeight() / header.getWidth();
+            float ratio =
+                    (float) header.getHeight() / header.getWidth();
+
             float imageHeight = W * ratio;
 
-            RectF dst = new RectF(0, top, W, top + imageHeight);
+            RectF dst = new RectF(
+                    0, top, W, top + imageHeight
+            );
 
-            canvas.drawBitmap(header, null, dst,
-                    new Paint(Paint.ANTI_ALIAS_FLAG));
+            canvas.drawBitmap(
+                    header, null, dst,
+                    new Paint(Paint.ANTI_ALIAS_FLAG)
+            );
 
             top += imageHeight + 15;
         }
 
         y = Math.max(top, 190);
-
         contentScale = scale;
 
-        // تصغير محتوى التقرير فقط مع إبقاء الشعار بحجمه
+        // تثبيت بداية المحتوى مع تصغيره حول منتصف الصفحة
+        float originY = y;
+
         canvas.save();
-        canvas.scale(contentScale, contentScale, W / 2f, y);
+        canvas.translate(
+                W / 2f * (1f - scale),
+                originY * (1f - scale)
+        );
+        canvas.scale(scale, scale);
 
-        drawText("المؤسسة: " + currentSchool.name,
+        drawText(
+                "المؤسسة: " + currentSchool.name,
                 M, y, CW, 22, NAVY, true,
-                Layout.Alignment.ALIGN_NORMAL);
+                Layout.Alignment.ALIGN_NORMAL
+        );
 
-        y += 31;
+        y += 34;
 
-        drawText("الفترة: " + startDate + "  إلى  " + endDate,
+        drawText(
+                "الفترة: " + startDate + "  إلى  " + endDate,
                 M, y, CW, 18, MUTED, false,
-                Layout.Alignment.ALIGN_NORMAL);
+                Layout.Alignment.ALIGN_NORMAL
+        );
 
         y += 40;
     }
@@ -387,9 +450,11 @@ public class ExportHelper {
         if (page != null) {
             canvas.restore();
 
-            canvas.drawText("USTADHPRO",
+            canvas.drawText(
+                    "USTADHPRO",
                     W / 2f - 35, H - 17,
-                    paint(12, NAVY, true));
+                    paint(12, NAVY, true)
+            );
 
             pdf.finishPage(page);
             page = null;
@@ -397,51 +462,69 @@ public class ExportHelper {
         }
     }
 
-    private void ensureSpace(float height) {
-        // لا يتم إنشاء صفحات إضافية.
-        // يتم احتواء المحتوى بالتصغير التلقائي.
-    }
+    private int rowHeight(
+            String[] values, int[] widths, boolean headerRow) {
 
-    private void sectionTitle(String title) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(NAVY);
+        int size = headerRow ? 16 : 17;
+        int max = 0;
 
-        canvas.drawRoundRect(
-                new RectF(M, y, W - M, y + 39),
-                8, 8, p
+        for (int i = 0; i < widths.length; i++) {
+            String value = i < values.length ? values[i] : "";
+
+            int h = textHeight(
+                    value, widths[i] - 10, size, headerRow
+            );
+
+            max = Math.max(max, h);
+        }
+
+        return Math.max(
+                headerRow ? 38 : 36,
+                max + 14
         );
-
-        drawText(title, M + 5, y + 7, CW - 10,
-                20, WHITE, true,
-                Layout.Alignment.ALIGN_CENTER);
-
-        y += 48;
     }
 
-    private void drawCell(String value, float x, float top,
-                          int width, int height, boolean headerCell) {
+    private void drawCell(
+            String value, float x, float top,
+            int width, int height, boolean headerCell) {
 
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         bg.setColor(headerCell ? BG : WHITE);
 
-        canvas.drawRect(x, top, x + width, top + height, bg);
+        canvas.drawRect(
+                x, top, x + width, top + height, bg
+        );
 
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         line.setColor(Color.rgb(232, 236, 243));
         line.setStrokeWidth(0.8f);
 
-        canvas.drawLine(x, top + height, x + width,
-                top + height, line);
+        canvas.drawLine(
+                x, top + height, x + width, top + height, line
+        );
 
-        drawText(value, x + 3, top + 7, width - 6,
-                headerCell ? 16 : 17,
+        int size = headerCell ? 16 : 17;
+        int textH = textHeight(
+                value, width - 10, size, headerCell
+        );
+
+        float textTop = top + Math.max(
+                5, (height - textH) / 2f
+        );
+
+        drawText(
+                value, x + 5, textTop, width - 10,
+                size,
                 headerCell ? NAVY : INK,
-                headerCell, Layout.Alignment.ALIGN_CENTER);
+                headerCell,
+                Layout.Alignment.ALIGN_CENTER
+        );
     }
 
-    private void drawTable(String[] headers,
-                           int[] widths,
-                           List<String[]> rows) {
+    private void drawTable(
+            String[] headers,
+            int[] widths,
+            List<String[]> rows) {
 
         int totalWidth = 0;
         for (int width : widths) totalWidth += width;
@@ -457,27 +540,32 @@ public class ExportHelper {
         y += 12;
     }
 
-    private void drawTableRow(String[] values,
-                              int[] widths, int right,
-                              boolean headerRow) {
+    private void drawTableRow(
+            String[] values, int[] widths,
+            int right, boolean headerRow) {
 
-        int height = headerRow ? 42 : 38;
+        int height = rowHeight(values, widths, headerRow);
         int x = right;
 
         for (int i = 0; i < widths.length; i++) {
             int cellWidth = widths[i];
             x -= cellWidth;
 
-            String value = i < values.length ? values[i] : "";
+            String value =
+                    i < values.length ? values[i] : "";
 
-            drawCell(value, x, y, cellWidth,
-                    height, headerRow);
+            drawCell(
+                    value, x, y, cellWidth,
+                    height, headerRow
+            );
         }
 
         y += height;
     }
 
-    private List<String[]> groupTableData(List<GroupRow> rows) {
+    private List<String[]> groupTableData(
+            List<GroupRow> rows) {
+
         List<String[]> data = new ArrayList<>();
 
         for (GroupRow r : rows) {
@@ -523,61 +611,160 @@ public class ExportHelper {
         return data;
     }
 
+    private void sectionTitle(String title) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(NAVY);
+
+        canvas.drawRoundRect(
+                new RectF(M, y, W - M, y + 39),
+                8, 8, p
+        );
+
+        drawText(
+                title, M + 5, y + 7, CW - 10,
+                20, WHITE, true,
+                Layout.Alignment.ALIGN_CENTER
+        );
+
+        y += 48;
+    }
+
     private void drawFinancial(Finance f) {
         sectionTitle("الحصيلة المالية");
 
-        drawFinanceCard("حصيلة الحصص الجماعية",
-                f.group, false);
+        float gap = 10;
+        float cardWidth = (CW - gap) / 2f;
+        float rightX = W - M - cardWidth;
+        float leftX = M;
 
-        drawFinanceCard("حصيلة الحصص الفردية",
-                f.individual, false);
+        drawFinanceCard(
+                "حصيلة الحصص الجماعية",
+                f.group, rightX, cardWidth, false
+        );
 
-        drawFinanceCard("مجموع مداخيل المدرسة",
-                f.total(), true);
+        drawFinanceCard(
+                "حصيلة الحصص الفردية",
+                f.individual, leftX, cardWidth, false
+        );
+
+        y += 94;
+
+        drawFinanceCard(
+                "مجموع مداخيل المدرسة",
+                f.total(), M, CW, true
+        );
+
+        y += 78;
     }
 
-    private void drawFinanceCard(String title,
-                                 double value, boolean total) {
+    private void drawFinanceCard(
+            String title, double value,
+            float x, float width, boolean total) {
+
+        float height = total ? 70 : 84;
 
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         bg.setColor(total ? NAVY : BG);
 
         canvas.drawRoundRect(
-                new RectF(M, y, W - M, y + 72),
+                new RectF(x, y, x + width, y + height),
                 9, 9, bg
         );
 
-        drawText(title, M + 8, y + 8, CW - 16,
-                17, total ? WHITE : NAVY, true,
-                Layout.Alignment.ALIGN_CENTER);
+        int titleSize = total ? 18 : 14;
+        int amountSize = total ? 23 : 19;
 
-        drawText(amount(value), M + 8, y + 37, CW - 16,
-                23, total ? GOLD : INK, true,
-                Layout.Alignment.ALIGN_CENTER);
+        drawText(
+                title, x + 5, y + 8,
+                (int) width - 10,
+                titleSize,
+                total ? WHITE : NAVY,
+                true,
+                Layout.Alignment.ALIGN_CENTER
+        );
 
-        y += 80;
+        drawText(
+                amount(value),
+                x + 5, y + (total ? 38 : 48),
+                (int) width - 10,
+                amountSize,
+                total ? GOLD : INK,
+                true,
+                Layout.Alignment.ALIGN_CENTER
+        );
     }
 
-    private float calculateScale(int groupCount, int individualCount) {
-        int g = Math.max(1, groupCount);
-        int i = Math.max(1, individualCount);
+    private float tableHeight(
+            String[] headers, int[] widths,
+            List<String[]> rows) {
 
-        // تقدير ارتفاع التقرير بعد تكبير الخطوط
-        float needed = 570 + (g + i) * 38f;
-        float available = BOTTOM - 190f;
+        float height = rowHeight(headers, widths, true);
 
-        return Math.min(1f, available / needed);
+        for (String[] row : rows) {
+            height += rowHeight(row, widths, false);
+        }
+
+        return height + 12;
+    }
+
+    private float calculateScale(
+            List<String[]> groups,
+            List<String[]> individuals) {
+
+        float start = reportStartY();
+
+        // بيانات المؤسسة والفترة
+        float required = 74;
+
+        required += 48;
+        required += tableHeight(
+                new String[]{
+                        "المستوى", "الفوج", "الحصص",
+                        "الحضور", "سعر الحصة", "الإجمالي"
+                },
+                GROUP_WIDTHS,
+                groups
+        );
+
+        required += 48;
+        required += tableHeight(
+                new String[]{
+                        "التلميذ", "عدد الحصص", "الإجمالي"
+                },
+                INDIVIDUAL_WIDTHS,
+                individuals
+        );
+
+        // عنوان الحصيلة + البطاقتان + بطاقة المجموع
+        required += 48 + 94 + 78;
+
+        float available = BOTTOM - start;
+
+        if (required <= 0 || available <= 0) {
+            return 0.1f;
+        }
+
+        return Math.min(1f, available / required);
     }
 
     private void drawReport(School school) {
         currentSchool = school;
 
         List<GroupRow> groups = groupRows(school.id);
-        List<IndividualRow> individuals = individualRows(school.id);
+        List<IndividualRow> individuals =
+                individualRows(school.id);
+
         Finance f = finance(school.id);
 
+        List<String[]> groupData =
+                groupTableData(groups);
+
+        List<String[]> individualData =
+                individualTableData(individuals);
+
         float scale = calculateScale(
-                groups.size(), individuals.size());
+                groupData, individualData
+        );
 
         startPage(scale);
 
@@ -588,16 +775,18 @@ public class ExportHelper {
                         "المستوى", "الفوج", "الحصص",
                         "الحضور", "سعر الحصة", "الإجمالي"
                 },
-                new int[]{85, 105, 55, 65, 105, 124},
-                groupTableData(groups)
+                GROUP_WIDTHS,
+                groupData
         );
 
         sectionTitle("الحصص الفردية");
 
         drawTable(
-                new String[]{"التلميذ", "عدد الحصص", "الإجمالي"},
-                new int[]{245, 130, 164},
-                individualTableData(individuals)
+                new String[]{
+                        "التلميذ", "عدد الحصص", "الإجمالي"
+                },
+                INDIVIDUAL_WIDTHS,
+                individualData
         );
 
         drawFinancial(f);
@@ -669,11 +858,18 @@ public class ExportHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
 
                 ContentValues values = new ContentValues();
-                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
-                values.put(MediaStore.MediaColumns.MIME_TYPE,
-                        "application/pdf");
-                values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                        Environment.DIRECTORY_DOWNLOADS);
+                values.put(
+                        MediaStore.MediaColumns.DISPLAY_NAME,
+                        fileName
+                );
+                values.put(
+                        MediaStore.MediaColumns.MIME_TYPE,
+                        "application/pdf"
+                );
+                values.put(
+                        MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS
+                );
 
                 uri = context.getContentResolver().insert(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI,
@@ -684,8 +880,9 @@ public class ExportHelper {
                     throw new IOException("تعذر إنشاء ملف PDF");
                 }
 
-               try (OutputStream out =
-                             context.getContentResolver().openOutputStream(uri)) {
+                try (OutputStream out =
+                        context.getContentResolver()
+                                .openOutputStream(uri)) {
 
                     if (out == null) {
                         throw new IOException("تعذر فتح الملف");
@@ -697,7 +894,8 @@ public class ExportHelper {
             } else {
 
                 File directory = context.getExternalFilesDir(
-                        Environment.DIRECTORY_DOWNLOADS);
+                        Environment.DIRECTORY_DOWNLOADS
+                );
 
                 if (directory == null) {
                     throw new IOException("مجلد الحفظ غير متاح");
@@ -709,7 +907,8 @@ public class ExportHelper {
 
                 File file = new File(directory, fileName);
 
-                try (OutputStream out = new FileOutputStream(file)) {
+                try (OutputStream out =
+                        new FileOutputStream(file)) {
                     pdf.writeTo(out);
                 }
             }
@@ -735,10 +934,13 @@ public class ExportHelper {
             Intent intent = new Intent(Intent.ACTION_SEND);
             intent.setType("application/pdf");
             intent.putExtra(Intent.EXTRA_STREAM, uri);
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+            );
 
             context.startActivity(Intent.createChooser(
-                    intent, "مشاركة تقرير PDF"));
+                    intent, "مشاركة تقرير PDF"
+            ));
 
         } catch (Exception ignored) {
             Toast.makeText(context,
@@ -778,3 +980,5 @@ public class ExportHelper {
                 Toast.LENGTH_LONG).show();
     }
 }
+
+               
