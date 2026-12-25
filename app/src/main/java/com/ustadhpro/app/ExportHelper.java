@@ -1,5 +1,4 @@
 
-
 package com.ustadhpro.app;
 
 import android.app.*;
@@ -55,6 +54,8 @@ public class ExportHelper {
 
     private float y;
     private int pageNumber;
+    private float contentScale = 1f;
+
     private String startDate;
     private String endDate;
     private School currentSchool;
@@ -337,7 +338,7 @@ public class ExportHelper {
         canvas.restore();
     }
 
-    private void startPage() {
+    private void startPage(float scale) {
         pageNumber++;
 
         PdfDocument.PageInfo info =
@@ -363,24 +364,32 @@ public class ExportHelper {
 
         y = Math.max(top, 190);
 
+        contentScale = scale;
+
+        // تصغير محتوى التقرير فقط مع إبقاء الشعار بحجمه
+        canvas.save();
+        canvas.scale(contentScale, contentScale, W / 2f, y);
+
         drawText("المؤسسة: " + currentSchool.name,
-                M, y, CW, 15, NAVY, true,
+                M, y, CW, 22, NAVY, true,
                 Layout.Alignment.ALIGN_NORMAL);
 
-        y += 25;
+        y += 31;
 
         drawText("الفترة: " + startDate + "  إلى  " + endDate,
-                M, y, CW, 10, MUTED, false,
+                M, y, CW, 18, MUTED, false,
                 Layout.Alignment.ALIGN_NORMAL);
 
-        y += 30;
+        y += 40;
     }
 
     private void finishPage() {
         if (page != null) {
+            canvas.restore();
+
             canvas.drawText("USTADHPRO",
-                    W / 2f - 28, H - 17,
-                    paint(9, NAVY, true));
+                    W / 2f - 35, H - 17,
+                    paint(12, NAVY, true));
 
             pdf.finishPage(page);
             page = null;
@@ -388,33 +397,25 @@ public class ExportHelper {
         }
     }
 
-    private void nextPage() {
-        finishPage();
-        startPage();
-    }
-
     private void ensureSpace(float height) {
-        if (y + height > BOTTOM) {
-            nextPage();
-        }
+        // لا يتم إنشاء صفحات إضافية.
+        // يتم احتواء المحتوى بالتصغير التلقائي.
     }
 
     private void sectionTitle(String title) {
-        ensureSpace(38);
-
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(NAVY);
 
         canvas.drawRoundRect(
-                new RectF(M, y, W - M, y + 29),
+                new RectF(M, y, W - M, y + 39),
                 8, 8, p
         );
 
-        drawText(title, M + 5, y + 6, CW - 10,
-                13, WHITE, true,
+        drawText(title, M + 5, y + 7, CW - 10,
+                20, WHITE, true,
                 Layout.Alignment.ALIGN_CENTER);
 
-        y += 37;
+        y += 48;
     }
 
     private void drawCell(String value, float x, float top,
@@ -427,13 +428,14 @@ public class ExportHelper {
 
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         line.setColor(Color.rgb(232, 236, 243));
-        line.setStrokeWidth(0.6f);
+        line.setStrokeWidth(0.8f);
 
         canvas.drawLine(x, top + height, x + width,
                 top + height, line);
 
-        drawText(value, x + 3, top + 5, width - 6,
-                10, headerCell ? NAVY : INK,
+        drawText(value, x + 3, top + 7, width - 6,
+                headerCell ? 16 : 17,
+                headerCell ? NAVY : INK,
                 headerCell, Layout.Alignment.ALIGN_CENTER);
     }
 
@@ -446,27 +448,20 @@ public class ExportHelper {
 
         int right = (W + totalWidth) / 2;
 
-        ensureSpace(42);
         drawTableRow(headers, widths, right, true);
 
         for (String[] row : rows) {
-
-            if (y + 30 > BOTTOM) {
-                nextPage();
-                drawTableRow(headers, widths, right, true);
-            }
-
             drawTableRow(row, widths, right, false);
         }
 
-        y += 10;
+        y += 12;
     }
 
     private void drawTableRow(String[] values,
                               int[] widths, int right,
                               boolean headerRow) {
 
-        int height = headerRow ? 29 : 27;
+        int height = headerRow ? 42 : 38;
         int x = right;
 
         for (int i = 0; i < widths.length; i++) {
@@ -544,31 +539,47 @@ public class ExportHelper {
     private void drawFinanceCard(String title,
                                  double value, boolean total) {
 
-        ensureSpace(65);
-
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
         bg.setColor(total ? NAVY : BG);
 
         canvas.drawRoundRect(
-                new RectF(M, y, W - M, y + 57),
+                new RectF(M, y, W - M, y + 72),
                 9, 9, bg
         );
 
-        drawText(title, M + 8, y + 7, CW - 16,
-                11, total ? WHITE : NAVY, true,
+        drawText(title, M + 8, y + 8, CW - 16,
+                17, total ? WHITE : NAVY, true,
                 Layout.Alignment.ALIGN_CENTER);
 
-        drawText(amount(value), M + 8, y + 29, CW - 16,
-                16, total ? GOLD : INK, true,
+        drawText(amount(value), M + 8, y + 37, CW - 16,
+                23, total ? GOLD : INK, true,
                 Layout.Alignment.ALIGN_CENTER);
 
-        y += 65;
+        y += 80;
+    }
+
+    private float calculateScale(int groupCount, int individualCount) {
+        int g = Math.max(1, groupCount);
+        int i = Math.max(1, individualCount);
+
+        // تقدير ارتفاع التقرير بعد تكبير الخطوط
+        float needed = 570 + (g + i) * 38f;
+        float available = BOTTOM - 190f;
+
+        return Math.min(1f, available / needed);
     }
 
     private void drawReport(School school) {
         currentSchool = school;
 
-        startPage();
+        List<GroupRow> groups = groupRows(school.id);
+        List<IndividualRow> individuals = individualRows(school.id);
+        Finance f = finance(school.id);
+
+        float scale = calculateScale(
+                groups.size(), individuals.size());
+
+        startPage(scale);
 
         sectionTitle("الحصص الجماعية");
 
@@ -578,7 +589,7 @@ public class ExportHelper {
                         "الحضور", "سعر الحصة", "الإجمالي"
                 },
                 new int[]{85, 105, 55, 65, 105, 124},
-                groupTableData(groupRows(school.id))
+                groupTableData(groups)
         );
 
         sectionTitle("الحصص الفردية");
@@ -586,10 +597,10 @@ public class ExportHelper {
         drawTable(
                 new String[]{"التلميذ", "عدد الحصص", "الإجمالي"},
                 new int[]{245, 130, 164},
-                individualTableData(individualRows(school.id))
+                individualTableData(individuals)
         );
 
-        drawFinancial(finance(school.id));
+        drawFinancial(f);
 
         finishPage();
     }
@@ -673,7 +684,7 @@ public class ExportHelper {
                     throw new IOException("تعذر إنشاء ملف PDF");
                 }
 
-                try (OutputStream out =
+               try (OutputStream out =
                              context.getContentResolver().openOutputStream(uri)) {
 
                     if (out == null) {
