@@ -16,6 +16,7 @@ public class PinManager {
     private static final String PREFS = "UstadhProSecurity";
     private static final String SALT_KEY = "pin_salt";
     private static final String HASH_KEY = "pin_hash";
+    private static final String LOCK_ENABLED_KEY = "lock_enabled";
 
     private final SharedPreferences prefs;
 
@@ -29,8 +30,23 @@ public class PinManager {
                 && prefs.contains(SALT_KEY);
     }
 
+    public boolean isLockEnabled() {
+        return hasPin()
+                && prefs.getBoolean(LOCK_ENABLED_KEY, true);
+    }
+
+    public boolean setLockEnabled(boolean enabled) {
+        if (!hasPin()) return false;
+
+        return prefs.edit()
+                .putBoolean(LOCK_ENABLED_KEY, enabled)
+                .commit();
+    }
+
     public boolean setPin(String pin) {
         if (!validPin(pin)) return false;
+
+        boolean alreadyHasPin = hasPin();
 
         byte[] salt = new byte[16];
         new SecureRandom().nextBytes(salt);
@@ -38,17 +54,24 @@ public class PinManager {
         byte[] hash = hashPin(pin, salt);
         if (hash == null) return false;
 
-        return prefs.edit()
+        SharedPreferences.Editor editor = prefs.edit()
                 .putString(SALT_KEY, toHex(salt))
-                .putString(HASH_KEY, toHex(hash))
-                .commit();
+                .putString(HASH_KEY, toHex(hash));
+
+        if (!alreadyHasPin) {
+            editor.putBoolean(LOCK_ENABLED_KEY, true);
+        }
+
+        return editor.commit();
     }
 
     public boolean verifyPin(String pin) {
         if (!hasPin() || pin == null) return false;
 
         try {
-            byte[] salt = fromHex(prefs.getString(SALT_KEY, ""));
+            byte[] salt = fromHex(
+                    prefs.getString(SALT_KEY, ""));
+
             byte[] savedHash = fromHex(
                     prefs.getString(HASH_KEY, ""));
 
@@ -72,6 +95,7 @@ public class PinManager {
         prefs.edit()
                 .remove(SALT_KEY)
                 .remove(HASH_KEY)
+                .remove(LOCK_ENABLED_KEY)
                 .apply();
     }
 
