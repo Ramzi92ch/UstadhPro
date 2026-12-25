@@ -32,12 +32,14 @@ public class AppLockManager {
     private StringBuilder entered = new StringBuilder();
     private Runnable unlockCallback;
 
+    private boolean finishOnPasswordCancel = true;
+
     private final int navy = Color.rgb(15, 31, 58);
     private final int gold = Color.rgb(218, 180, 95);
     private final int white = Color.WHITE;
 
     private static final String WARNING =
-            "محاولة أخرى خاطئة تعني محاولة اختراق، سنرسل رسالة إلى Gmail صاحب الحساب.";
+            "محاولة اخرى خاطئة تعني محاولة احتراق سنرسل رسالة الى gmail صاحب الحساب ..";
 
     public AppLockManager(Activity activity) {
         this.activity = activity;
@@ -55,8 +57,15 @@ public class AppLockManager {
     }
 
     public void showBiometricPrompt(Runnable onSuccess) {
+        showBiometricPrompt(onSuccess, true);
+    }
+
+    public void showBiometricPrompt(
+            Runnable onSuccess,
+            boolean finishOnCancel) {
 
         unlockCallback = onSuccess;
+        finishOnPasswordCancel = finishOnCancel;
 
         if (!hasPassword()) {
             Toast.makeText(activity,
@@ -135,7 +144,7 @@ public class AppLockManager {
         BiometricPrompt.PromptInfo info =
                 new BiometricPrompt.PromptInfo.Builder()
                         .setTitle("حماية UstadhPro")
-                        .setSubtitle("تحقق من هويتك للدخول")
+                        .setSubtitle("تحقق من هويتك للمتابعة")
                         .setNegativeButtonText("إلغاء")
                         .setAllowedAuthenticators(
                                 BiometricManager.Authenticators.BIOMETRIC_STRONG
@@ -367,7 +376,9 @@ public class AppLockManager {
                     first.setLength(0);
                     second.setLength(0);
 
-                    if (!creating) activity.finish();
+                    if (!creating && finishOnPasswordCancel) {
+                        activity.finish();
+                    }
                 })
                 .create();
 
