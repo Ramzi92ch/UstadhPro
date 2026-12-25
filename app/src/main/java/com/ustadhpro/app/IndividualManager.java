@@ -243,7 +243,7 @@ public class IndividualManager {
             return;
         }
 
-        appLock.showBiometricPrompt(action);
+        appLock.showBiometricPrompt(action, false);
     }
 
     // نظام التنقل بين الصفحات
