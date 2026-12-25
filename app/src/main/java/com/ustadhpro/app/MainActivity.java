@@ -44,7 +44,6 @@ public class MainActivity extends AppCompatActivity {
         showWelcome();
     }
 
-    // شاشة الترحيب
     private void showWelcome() {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -93,7 +92,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // لوحة التحكم
     private void showDashboard() {
         View home = UstadhHomeBridge.create(
                 this,
@@ -120,17 +118,14 @@ public class MainActivity extends AppCompatActivity {
         ).show();
     }
 
-    // البحث الشامل
     private void showSearch() {
         new SearchManager(this).showSearch();
     }
 
-    // تصدير PDF فقط
     private void showExportOptions() {
         exportHelper.showPdfExportDialog();
     }
 
-    // النسخ الاحتياطي
     private void showBackupOptions() {
         String[] options = {
                 "إنشاء نسخة احتياطية",
@@ -180,7 +175,6 @@ public class MainActivity extends AppCompatActivity {
                 .show();
     }
 
-    // الإعدادات
     private void showSettings() {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -242,7 +236,6 @@ public class MainActivity extends AppCompatActivity {
         addSpace(parent, 10);
     }
 
-    // الحماية
     private void showSecurity() {
         if (pinManager.hasPin()) {
             lockManager.showChangePinDialog();
@@ -251,7 +244,6 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // أدوات الواجهة
     private TextView text(
             String value, int size, int color, boolean bold) {
 
@@ -302,14 +294,12 @@ public class MainActivity extends AppCompatActivity {
                 getResources().getDisplayMetrics().density);
     }
 
-    // نتائج الملفات
     @Override
     protected void onActivityResult(
             int requestCode, int resultCode,
             android.content.Intent data) {
 
         super.onActivityResult(requestCode, resultCode, data);
-        exportHelper.onActivityResult(requestCode, resultCode, data);
         backupHelper.onActivityResult(requestCode, resultCode, data);
     }
 
