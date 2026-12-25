@@ -12,10 +12,9 @@ import android.provider.MediaStore;
 import android.text.*;
 import android.text.Layout;
 import android.text.StaticLayout;
-import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
+import android.view.*;
 import android.widget.*;
-import android.widget.Toast;
 
 import java.io.*;
 import java.text.*;
@@ -25,184 +24,177 @@ public class ExportHelper {
 
     private final Context context;
     private final DatabaseHelper dbHelper;
-    private final DecimalFormat money;
 
-    private static final int W = 595, H = 842;
-    private static final float M = 25, CW = W - 50;
-    private static final int NAVY = Color.rgb(45,79,125);
-    private static final int BLUE = Color.rgb(91,139,190);
-    private static final int GOLD = Color.rgb(210,181,119);
-    private static final int BG = Color.rgb(244,247,251);
-    private static final int INK = Color.rgb(42,53,70);
-    private static final int MUTED = Color.rgb(125,137,153);
-    private static final int WHITE = Color.WHITE;
-    private static final float BOTTOM = 815;
+    private final int NAVY = Color.rgb(25, 52, 95);
+    private final int BLUE = Color.rgb(50, 108, 229);
+    private final int GOLD = Color.rgb(217, 185, 120);
+    private final int BG = Color.rgb(244, 246, 250);
+    private final int INK = Color.rgb(32, 45, 69);
+    private final int MUTED = Color.rgb(120, 130, 145);
+    private final int WHITE = Color.WHITE;
+
+    private final int W = 595;
+    private final int H = 842;
+    private final int M = 28;
+    private final int CW = 539;
+    private final int BOTTOM = 805;
 
     private final SimpleDateFormat dateFormat =
             new SimpleDateFormat("yyyy-MM-dd", Locale.US);
 
-    private String startDate, endDate;
+    private final DecimalFormat money =
+            new DecimalFormat("#,##0.00");
+
     private PdfDocument pdf;
-    private PdfDocument.Page activePage;
+    private PdfDocument.Page page;
     private Canvas canvas;
     private Bitmap header;
+
     private float y;
-    private int pageNo;
+    private int pageNumber;
+    private String startDate;
+    private String endDate;
+    private School currentSchool;
 
     private static class School {
-        long id;
+        int id;
         String name;
 
-        School(long id, String name) {
+        School(int id, String name) {
             this.id = id;
             this.name = name;
         }
     }
 
-    private static class SchoolInfo {
-        long id;
-        String name, address, phone;
-    }
-
     private static class GroupRow {
-        String level, name;
+        String level, group;
         int sessions, present;
-        double price, revenue;
+        double price, total;
     }
 
     private static class IndividualRow {
-        String name;
+        String student;
         int sessions;
-        double average, revenue;
+        double total;
     }
 
     private static class Finance {
-        double groupDue, individualDue;
-        double groupPaid, individualPaid;
-        double due, paid, remaining;
+        double group;
+        double individual;
+
+        double total() {
+            return group + individual;
+        }
     }
 
     public ExportHelper(Context context) {
         this.context = context;
-        dbHelper = new DatabaseHelper(context);
-
-        DecimalFormatSymbols symbols =
-                new DecimalFormatSymbols(Locale.US);
-        symbols.setGroupingSeparator(',');
-        symbols.setDecimalSeparator('.');
-        money = new DecimalFormat("#,##0.00", symbols);
+        this.dbHelper = new DatabaseHelper(context);
     }
 
     private String safe(String value) {
-        return value == null || value.trim().isEmpty()
-                ? "—" : value.trim();
+        return value == null ? "" : value.trim();
     }
 
     private String amount(double value) {
-        return money.format(value);
+        return money.format(value) + " دج";
     }
 
-    private List<School> schools() {
+    private List<School> getSchools() {
         List<School> result = new ArrayList<>();
         SQLiteDatabase db = dbHelper.getReadableDatabase();
 
         try (Cursor c = db.rawQuery(
                 "SELECT id,name FROM schools ORDER BY name", null)) {
+
             while (c.moveToNext()) {
                 result.add(new School(
-                        c.getLong(0), c.getString(1)));
+                        c.getInt(0),
+                        safe(c.getString(1))
+                ));
             }
         }
+
         return result;
-    }
-
-    private SchoolInfo schoolInfo(long id) {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-        SchoolInfo info = new SchoolInfo();
-
-        try (Cursor c = db.rawQuery(
-                "SELECT id,name,address,phone FROM schools WHERE id=?",
-                new String[]{String.valueOf(id)})) {
-
-            if (c.moveToFirst()) {
-                info.id = c.getLong(0);
-                info.name = safe(c.getString(1));
-                info.address = safe(c.getString(2));
-                info.phone = safe(c.getString(3));
-            }
-        }
-        return info;
     }
 
     public void showPdfExportDialog() {
         String[] options = {
-                "تصدير مؤسسة واحدة",
-                "تصدير جميع المؤسسات"
+                "تصدير تقرير مؤسسة",
+                "تصدير تقارير جميع المؤسسات"
         };
 
         new AlertDialog.Builder(context)
                 .setTitle("تصدير تقرير PDF")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) chooseSchool();
-                    else chooseDate(0, -1);
+                    else chooseDates(null);
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
     private void chooseSchool() {
-        List<School> list = schools();
+        List<School> schools = getSchools();
 
-        if (list.isEmpty()) {
-            Toast.makeText(context, "لا توجد مؤسسات",
+        if (schools.isEmpty()) {
+            Toast.makeText(context,
+                    "لا توجد مؤسسات للتصدير",
                     Toast.LENGTH_SHORT).show();
             return;
         }
 
-        String[] names = new String[list.size()];
-        for (int i = 0; i < list.size(); i++)
-            names[i] = list.get(i).name;
+        String[] names = new String[schools.size()];
+        for (int i = 0; i < schools.size(); i++) {
+            names[i] = schools.get(i).name;
+        }
 
         new AlertDialog.Builder(context)
                 .setTitle("اختر المؤسسة")
                 .setItems(names, (d, which) ->
-                        chooseDate(1, list.get(which).id))
+                        chooseDates(schools.get(which)))
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-    private void chooseDate(int type, long schoolId) {
-        LinearLayout layout = new LinearLayout(context);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(35, 20, 35, 10);
+    private void chooseDates(School school) {
+        Calendar now = Calendar.getInstance();
+        String today = dateFormat.format(now.getTime());
 
-        EditText start = new EditText(context);
-        start.setHint("تاريخ البداية yyyy-MM-dd");
-        start.setSingleLine(true);
+        LinearLayout box = new LinearLayout(context);
+        box.setPadding(35, 20, 35, 10);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        EditText end = new EditText(context);
-        end.setHint("تاريخ النهاية yyyy-MM-dd");
-        end.setSingleLine(true);
+        EditText from = new EditText(context);
+        from.setSingleLine(true);
+        from.setHint("من تاريخ: 2026-01-01");
+        from.setText(today);
 
-        layout.addView(start);
-        layout.addView(end);
+        EditText to = new EditText(context);
+        to.setSingleLine(true);
+        to.setHint("إلى تاريخ: 2026-12-31");
+        to.setText(today);
+
+        box.addView(from);
+        box.addView(to);
 
         new AlertDialog.Builder(context)
-                .setTitle("تحديد فترة التقرير")
-                .setView(layout)
-                .setPositiveButton("تصدير", (d, w) -> {
-                    startDate = start.getText().toString().trim();
-                    endDate = end.getText().toString().trim();
+                .setTitle("فترة التقرير")
+                .setView(box)
+                .setPositiveButton("إنشاء PDF", (d, w) -> {
+                    startDate = from.getText().toString().trim();
+                    endDate = to.getText().toString().trim();
 
                     if (!validDates()) {
                         Toast.makeText(context,
-                                "تأكد من صحة التاريخين",
+                                "تحقق من صيغة وترتيب التاريخ",
                                 Toast.LENGTH_LONG).show();
                         return;
                     }
 
-                    if (type == 0) exportAll();
-                    else exportOne(schoolId);
+                    if (school == null) exportAll();
+                    else exportOne(school);
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
@@ -210,477 +202,516 @@ public class ExportHelper {
 
     private boolean validDates() {
         try {
-            dateFormat.setLenient(false);
             Date a = dateFormat.parse(startDate);
             Date b = dateFormat.parse(endDate);
+
             return a != null && b != null && !a.after(b);
         } catch (Exception e) {
             return false;
         }
     }
-        private double scalar(String sql, String[] args) {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-        try (Cursor c = db.rawQuery(sql, args)) {
-            return c.moveToFirst() ? c.getDouble(0) : 0;
-        }
-    }
 
-    private List<GroupRow> groupRows(long id) {
+    private List<GroupRow> groupRows(int schoolId) {
         List<GroupRow> rows = new ArrayList<>();
         SQLiteDatabase db = dbHelper.getReadableDatabase();
 
         String sql =
-                "SELECT g.level,g.group_name,COUNT(gs.id)," +
-                "COALESCE(SUM(gs.present_count),0)," +
-                "COALESCE(SUM(gs.present_count*gs.price_per_student),0)," +
-                "CASE WHEN COALESCE(SUM(gs.present_count),0)>0 " +
-                "THEN SUM(gs.present_count*gs.price_per_student)/" +
-                "SUM(gs.present_count) ELSE 0 END " +
-                "FROM groups_table g LEFT JOIN group_sessions gs " +
-                "ON gs.group_id=g.id AND gs.session_date BETWEEN ? AND ? " +
-                "WHERE g.school_id=? GROUP BY g.id " +
-                "ORDER BY g.level,g.group_name";
+                "SELECT g.level,g.group_name," +
+                "COUNT(s.id),COALESCE(SUM(s.present_count),0)," +
+                "COALESCE(AVG(s.price_per_student),0)," +
+                "COALESCE(SUM(s.present_count*s.price_per_student),0) " +
+                "FROM groups_table g " +
+                "LEFT JOIN group_sessions s ON s.group_id=g.id " +
+                "AND s.session_date BETWEEN ? AND ? " +
+                "WHERE g.school_id=? " +
+                "GROUP BY g.id ORDER BY g.level,g.group_name";
 
         try (Cursor c = db.rawQuery(sql, new String[]{
-                startDate, endDate, String.valueOf(id)})) {
-
+                startDate, endDate, String.valueOf(schoolId)
+        })) {
             while (c.moveToNext()) {
                 GroupRow r = new GroupRow();
                 r.level = safe(c.getString(0));
-                r.name = safe(c.getString(1));
+                r.group = safe(c.getString(1));
                 r.sessions = c.getInt(2);
                 r.present = c.getInt(3);
-                r.revenue = c.getDouble(4);
-                r.price = c.getDouble(5);
+                r.price = c.getDouble(4);
+                r.total = c.getDouble(5);
                 rows.add(r);
             }
         }
+
         return rows;
     }
 
-    private List<IndividualRow> individualRows(long id) {
+    private List<IndividualRow> individualRows(int schoolId) {
         List<IndividualRow> rows = new ArrayList<>();
         SQLiteDatabase db = dbHelper.getReadableDatabase();
 
         String sql =
-                "SELECT s.name,COUNT(i.id)," +
-                "COALESCE(AVG(i.amount),0)," +
-                "COALESCE(SUM(i.amount),0) " +
-                "FROM students s LEFT JOIN individual_sessions i " +
-                "ON i.student_id=s.id AND i.session_date BETWEEN ? AND ? " +
-                "WHERE s.school_id=? GROUP BY s.id ORDER BY s.name";
+                "SELECT st.name,COUNT(s.id)," +
+                "COALESCE(SUM(s.amount),0) " +
+                "FROM students st " +
+                "LEFT JOIN individual_sessions s ON s.student_id=st.id " +
+                "AND s.session_date BETWEEN ? AND ? " +
+                "WHERE st.school_id=? " +
+                "GROUP BY st.id ORDER BY st.name";
 
         try (Cursor c = db.rawQuery(sql, new String[]{
-                startDate, endDate, String.valueOf(id)})) {
-
+                startDate, endDate, String.valueOf(schoolId)
+        })) {
             while (c.moveToNext()) {
                 IndividualRow r = new IndividualRow();
-                r.name = safe(c.getString(0));
+                r.student = safe(c.getString(0));
                 r.sessions = c.getInt(1);
-                r.average = c.getDouble(2);
-                r.revenue = c.getDouble(3);
+                r.total = c.getDouble(2);
                 rows.add(r);
             }
         }
+
         return rows;
     }
 
-    private Finance finance(long id) {
+    private Finance finance(int schoolId) {
         Finance f = new Finance();
-        String[] schoolPeriod = {
-                String.valueOf(id), startDate, endDate
-        };
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
 
-        f.groupDue = scalar(
-                "SELECT COALESCE(SUM(gs.present_count*" +
-                "gs.price_per_student),0) " +
-                "FROM group_sessions gs INNER JOIN groups_table g " +
-                "ON g.id=gs.group_id WHERE g.school_id=? " +
-                "AND gs.session_date BETWEEN ? AND ?",
-                schoolPeriod);
+        String groupSql =
+                "SELECT COALESCE(SUM(s.present_count*s.price_per_student),0) " +
+                "FROM group_sessions s " +
+                "JOIN groups_table g ON g.id=s.group_id " +
+                "WHERE g.school_id=? AND s.session_date BETWEEN ? AND ?";
 
-        f.individualDue = scalar(
-                "SELECT COALESCE(SUM(i.amount),0) " +
-                "FROM individual_sessions i INNER JOIN students s " +
-                "ON s.id=i.student_id WHERE s.school_id=? " +
-                "AND i.session_date BETWEEN ? AND ?",
-                schoolPeriod);
+        String individualSql =
+                "SELECT COALESCE(SUM(s.amount),0) " +
+                "FROM individual_sessions s " +
+                "JOIN students st ON st.id=s.student_id " +
+                "WHERE st.school_id=? AND s.session_date BETWEEN ? AND ?";
 
-        f.groupPaid = scalar(
-                "SELECT COALESCE(SUM(p.amount),0) " +
-                "FROM group_payments p INNER JOIN groups_table g " +
-                "ON g.id=p.group_id WHERE g.school_id=? " +
-                "AND p.payment_date BETWEEN ? AND ?",
-                schoolPeriod);
+        try (Cursor c = db.rawQuery(groupSql, new String[]{
+                String.valueOf(schoolId), startDate, endDate
+        })) {
+            if (c.moveToFirst()) f.group = c.getDouble(0);
+        }
 
-        f.individualPaid = scalar(
-                "SELECT COALESCE(SUM(p.amount),0) " +
-                "FROM individual_payments p INNER JOIN students s " +
-                "ON s.id=p.student_id WHERE s.school_id=? " +
-                "AND p.payment_date BETWEEN ? AND ?",
-                schoolPeriod);
+        try (Cursor c = db.rawQuery(individualSql, new String[]{
+                String.valueOf(schoolId), startDate, endDate
+        })) {
+            if (c.moveToFirst()) f.individual = c.getDouble(0);
+        }
 
-        f.due = f.groupDue + f.individualDue;
-        f.paid = f.groupPaid + f.individualPaid;
-        f.remaining = f.due - f.paid;
         return f;
     }
-
-    private void initPdf() {
-        pdf = new PdfDocument();
-        pageNo = 0;
-
-        try {
-            header = BitmapFactory.decodeResource(
-                    context.getResources(),
-                    R.drawable.ustadhpro_report_header);
-        } catch (Exception ignored) {
-            header = null;
-        }
-    }
-
-    private void startPage(SchoolInfo school) {
-        PdfDocument.PageInfo info =
-                new PdfDocument.PageInfo.Builder(W, H, ++pageNo).create();
-
-        activePage = pdf.startPage(info);
-        canvas = activePage.getCanvas();
-        canvas.drawColor(WHITE);
-
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        p.setColor(NAVY);
-        canvas.drawRect(0, 0, W, 12, p);
-
-        if (header != null) {
-            Rect dst = new Rect(0, 15, W, 170);
-            canvas.drawBitmap(header, null, dst, p);
-        } else {
-            p.setColor(NAVY);
-            canvas.drawRect(0, 15, W, 125, p);
-            textCenter("USTADHPRO", 27, GOLD, true, 70);
-            textCenter("التقرير التعليمي والمالي", 15,
-                    WHITE, true, 100);
-        }
-
-        y = 185;
-
-        paintBox(M, y, CW, 65, BG, 10);
-        text("المؤسسة: " + school.name,
-                M + 12, y + 22, 13, NAVY, true);
-        text("العنوان: " + school.address,
-                M + 12, y + 42, 9, INK, false);
-        text("الهاتف: " + school.phone,
-                W - M - 12, y + 42, 9, INK, false);
-
-        y += 78;
-        textCenter("الفترة: " + startDate + "  إلى  " + endDate,
-                10, MUTED, false, y);
-        y += 25;
-    }
-
-    private void paintBox(float x, float top, float width,
-                          float height, int color, float radius) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(color);
-        canvas.drawRoundRect(x, top, x + width, top + height,
-                radius, radius, p);
-    }
-
-    private void line(float x1, float y1, float x2, float y2,
-                      int color, float stroke) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(color);
-        p.setStrokeWidth(stroke);
-        canvas.drawLine(x1, y1, x2, y2, p);
-    }
-
-    private void text(String value, float x, float baseline,
-                      float size, int color, boolean bold) {
+        private TextPaint paint(int size, int color, boolean bold) {
         TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         p.setTextSize(size);
         p.setColor(color);
-        p.setTypeface(bold ? Typeface.create(
-                "sans-serif", Typeface.BOLD) :
-                Typeface.create("sans-serif", Typeface.NORMAL));
+        p.setTypeface(bold
+                ? Typeface.create("sans-serif", Typeface.BOLD)
+                : Typeface.create("sans-serif", Typeface.NORMAL));
+        return p;
+    }
+
+    private void drawText(String value, float x, float top,
+                          int width, int size, int color,
+                          boolean bold, Layout.Alignment alignment) {
+
+        TextPaint p = paint(size, color, bold);
 
         StaticLayout layout = StaticLayout.Builder
-                .obtain(value, 0, value.length(), p,
-                        Math.max(1, (int) (CW - 10)))
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .obtain(safe(value), 0, safe(value).length(),
+                        p, Math.max(1, width))
+                .setAlignment(alignment)
                 .setTextDirection(TextDirectionHeuristics.RTL)
                 .setIncludePad(false)
                 .build();
 
         canvas.save();
-        canvas.translate(x, baseline - size);
+        canvas.translate(x, top);
         layout.draw(canvas);
         canvas.restore();
     }
 
-    private void textCenter(String value, float size,
-                            int color, boolean bold, float baseline) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setTextSize(size);
-        p.setColor(color);
-        p.setTypeface(Typeface.create(
-                "sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
-        p.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(value, W / 2f, baseline, p);
+    private void startPage() {
+        pageNumber++;
+        PdfDocument.PageInfo info =
+                new PdfDocument.PageInfo.Builder(W, H, pageNumber).create();
+
+        page = pdf.startPage(info);
+        canvas = page.getCanvas();
+        canvas.drawColor(WHITE);
+
+        float top = 22;
+
+        if (header != null) {
+            float ratio = (float) header.getHeight() / header.getWidth();
+            float imageHeight = W * ratio;
+
+            RectF dst = new RectF(0, top, W, top + imageHeight);
+            canvas.drawBitmap(header, null, dst, new Paint(Paint.ANTI_ALIAS_FLAG));
+            top += imageHeight + 15;
+        }
+
+        y = Math.max(top, 190);
+
+        drawText("المؤسسة: " + currentSchool.name,
+                M, y, CW, 15, NAVY, true,
+                Layout.Alignment.ALIGN_NORMAL);
+
+        y += 25;
+
+        drawText("الفترة: " + startDate + "  إلى  " + endDate,
+                M, y, CW, 10, MUTED, false,
+                Layout.Alignment.ALIGN_NORMAL);
+
+        y += 30;
     }
 
-    private void section(String title) {
-        paintBox(M, y, CW, 27, NAVY, 7);
-        textCenter(title, 12, WHITE, true, y + 19);
-        y += 35;
+    private void finishPage() {
+        if (page != null) {
+            canvas.drawText("USTADHPRO",
+                    W / 2f - 28, H - 17,
+                    paint(9, NAVY, true));
+            pdf.finishPage(page);
+            page = null;
+            canvas = null;
+        }
     }
 
-        private void table(String title, String[] headers,
-                       List<String[]> rows, float[] widths) {
-        section(title);
+    private void nextPage() {
+        finishPage();
+        startPage();
+    }
 
-        float x = M;
-        float h = 25;
+    private void ensureSpace(float height) {
+        if (y + height > BOTTOM) nextPage();
+    }
 
-        paintBox(M, y, CW, h, BG, 4);
+    private void sectionTitle(String title) {
+        ensureSpace(38);
 
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(NAVY);
-        p.setTextSize(8);
-        p.setTypeface(Typeface.DEFAULT_BOLD);
-        p.setTextAlign(Paint.Align.CENTER);
 
-        for (int i = 0; i < headers.length; i++) {
-            canvas.drawText(headers[i],
-                    x + widths[i] / 2, y + 16, p);
-            x += widths[i];
-        }
+        canvas.drawRoundRect(
+                new RectF(M, y, W - M, y + 29),
+                8, 8, p
+        );
 
-        y += h;
+        drawText(title, M + 5, y + 6, CW - 10,
+                13, WHITE, true, Layout.Alignment.ALIGN_CENTER);
 
-        if (rows.isEmpty()) {
-            rows.add(new String[]{"لا توجد بيانات"});
-        }
+        y += 37;
+    }
+
+    private void drawCell(String value, float x, float top,
+                          int width, int height, boolean headerCell) {
+
+        Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bg.setColor(headerCell ? BG : WHITE);
+
+        canvas.drawRect(x, top, x + width, top + height, bg);
+
+        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        line.setColor(Color.rgb(232, 236, 243));
+        line.setStrokeWidth(0.6f);
+        canvas.drawLine(x, top + height, x + width,
+                top + height, line);
+
+        drawText(value, x + 3, top + 5, width - 6,
+                headerCell ? 10 : 10,
+                headerCell ? NAVY : INK,
+                headerCell,
+                Layout.Alignment.ALIGN_CENTER);
+    }
+
+    /*
+     * الأعمدة تُرسم من اليمين إلى اليسار.
+     * widths ترتيبها هو نفسه ترتيب العناوين والبيانات.
+     */
+    private void drawTable(String[] headers,
+                           int[] widths,
+                           List<String[]> rows) {
+
+        int totalWidth = 0;
+        for (int width : widths) totalWidth += width;
+
+        int right = (W + totalWidth) / 2;
+
+        ensureSpace(42);
+        drawTableRow(headers, widths, right, true);
 
         for (String[] row : rows) {
-            if (y + 20 > BOTTOM) break;
-
-            x = M;
-            for (int i = 0; i < headers.length; i++) {
-                String value = i < row.length ? row[i] : "—";
-
-                p.setColor(INK);
-                p.setTextSize(7);
-                p.setTypeface(Typeface.DEFAULT);
-                canvas.drawText(value,
-                        x + widths[i] / 2, y + 14, p);
-                x += widths[i];
-            }
-
-            line(M, y + 19, W - M, y + 19, BG, 0.7f);
-            y += 21;
+            ensureSpace(30);
+            drawTableRow(row, widths, right, false);
         }
 
-        y += 12;
+        y += 10;
     }
 
-    private void financial(Finance f) {
-        section("الحصيلة المالية");
+    private void drawTableRow(String[] values,
+                              int[] widths, int right,
+                              boolean headerRow) {
 
-        String[] labels = {
-                "مستحق الجماعي", "مستحق الفردي",
-                "المبالغ المدفوعة", "المبلغ المتبقي"
-        };
+        int height = headerRow ? 29 : 27;
+        int x = right;
 
-        double[] values = {
-                f.groupDue, f.individualDue,
-                f.paid, f.remaining
-        };
+        for (int i = 0; i < widths.length; i++) {
+            int cellWidth = widths[i];
+            x -= cellWidth;
 
-        int[] colors = {BLUE, BLUE, NAVY, GOLD};
+            String value = i < values.length ? values[i] : "";
 
-        float gap = 8;
-        float width = (CW - gap * 3) / 4;
-
-        for (int i = 0; i < 4; i++) {
-            float x = M + i * (width + gap);
-
-            paintBox(x, y, width, 55, BG, 8);
-
-            textCenter(labels[i], 7, MUTED,
-                    true, y + 17);
-
-            textCenter(amount(values[i]), 9,
-                    colors[i], true, y + 38);
+            drawCell(value, x, y, cellWidth,
+                    height, headerRow);
         }
 
-        y += 70;
-
-        paintBox(M, y, CW, 35, NAVY, 8);
-        textCenter("إجمالي المستحق: " + amount(f.due),
-                11, WHITE, true, y + 23);
-
-        y += 48;
+        y += height;
     }
 
-    private void drawReport(SchoolInfo school) {
-        startPage(school);
+    private List<String[]> groupTableData(List<GroupRow> rows) {
+        List<String[]> data = new ArrayList<>();
 
-        List<GroupRow> groups = groupRows(school.id);
-        List<IndividualRow> individuals =
-                individualRows(school.id);
-
-        List<String[]> groupData = new ArrayList<>();
-
-        for (GroupRow r : groups) {
-            groupData.add(new String[]{
+        for (GroupRow r : rows) {
+            data.add(new String[]{
                     r.level,
-                    r.name,
+                    r.group,
                     String.valueOf(r.sessions),
                     String.valueOf(r.present),
                     amount(r.price),
-                    amount(r.revenue)
+                    amount(r.total)
             });
         }
 
-        table("الحصص الجماعية",
+        if (data.isEmpty()) {
+            data.add(new String[]{
+                    "لا توجد بيانات", "", "0", "0", amount(0), amount(0)
+            });
+        }
+
+        return data;
+    }
+
+    private List<String[]> individualTableData(
+            List<IndividualRow> rows) {
+
+        List<String[]> data = new ArrayList<>();
+
+        for (IndividualRow r : rows) {
+            data.add(new String[]{
+                    r.student,
+                    String.valueOf(r.sessions),
+                    amount(r.total)
+            });
+        }
+
+        if (data.isEmpty()) {
+            data.add(new String[]{"لا توجد بيانات", "0", amount(0)});
+        }
+
+        return data;
+    }
+
+    private void drawFinancial(Finance f) {
+        sectionTitle("الحصيلة المالية");
+
+        drawFinanceCard("حصيلة الحصص الجماعية",
+                f.group, false);
+
+        drawFinanceCard("حصيلة الحصص الفردية",
+                f.individual, false);
+
+        drawFinanceCard("مجموع مداخيل المدرسة",
+                f.total(), true);
+    }
+
+    private void drawFinanceCard(String title,
+                                 double value, boolean total) {
+
+        ensureSpace(65);
+
+        Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bg.setColor(total ? NAVY : BG);
+
+        canvas.drawRoundRect(
+                new RectF(M, y, W - M, y + 57),
+                9, 9, bg
+        );
+
+        drawText(title, M + 8, y + 7, CW - 16,
+                11, total ? WHITE : NAVY, true,
+                Layout.Alignment.ALIGN_CENTER);
+
+        drawText(amount(value), M + 8, y + 29, CW - 16,
+                16, total ? GOLD : INK, true,
+                Layout.Alignment.ALIGN_CENTER);
+
+        y += 65;
+    }
+        private void drawTable(String[] headers,
+                           int[] widths,
+                           List<String[]> rows) {
+
+        int totalWidth = 0;
+        for (int width : widths) totalWidth += width;
+
+        int right = (W + totalWidth) / 2;
+
+        ensureSpace(42);
+        drawTableRow(headers, widths, right, true);
+
+        for (String[] row : rows) {
+            if (y + 30 > BOTTOM) {
+                nextPage();
+                drawTableRow(headers, widths, right, true);
+            }
+
+            drawTableRow(row, widths, right, false);
+        }
+
+        y += 10;
+        }
+        private void drawReport(School school) {
+        currentSchool = school;
+
+        startPage();
+
+        sectionTitle("الحصص الجماعية");
+
+        drawTable(
                 new String[]{
                         "المستوى", "الفوج", "الحصص",
                         "الحضور", "سعر الحصة", "الإجمالي"
                 },
-                groupData,
-                new float[]{65,105,55,60,90,170});
+                new int[]{85, 105, 55, 65, 105, 124},
+                groupTableData(groupRows(school.id))
+        );
 
-        List<String[]> individualData = new ArrayList<>();
+        sectionTitle("الحصص الفردية");
 
-        for (IndividualRow r : individuals) {
-            individualData.add(new String[]{
-                    r.name,
-                    String.valueOf(r.sessions),
-                    amount(r.average),
-                    amount(r.revenue)
-            });
-        }
+        drawTable(
+                new String[]{"التلميذ", "عدد الحصص", "الإجمالي"},
+                new int[]{245, 130, 164},
+                individualTableData(individualRows(school.id))
+        );
 
-        table("الحصص الفردية",
-                new String[]{
-                        "التلميذ", "الحصص",
-                        "متوسط المبلغ", "الإجمالي"
-                },
-                individualData,
-                new float[]{190,85,130,140});
+        drawFinancial(finance(school.id));
 
-        financial(finance(school.id));
-
-        textCenter("USTADHPRO",
-                10, NAVY, true, 805);
-
-        pdf.finishPage(activePage);
-        activePage = null;
+        finishPage();
     }
 
-    private void exportOne(long id) {
+    private void exportOne(School school) {
         try {
             initPdf();
-            SchoolInfo school = schoolInfo(id);
-
-            if (school.name == null) {
-                throw new Exception("المؤسسة غير موجودة");
-            }
-
             drawReport(school);
-            savePdf("UstadhPro_" + safeName(school.name) + ".pdf");
-
+            savePdf(safeName(school.name) + "_Report.pdf");
         } catch (Exception e) {
-            Toast.makeText(context,
-                    "تعذر إنشاء التقرير: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
-        } finally {
             closePdf();
+            showError();
         }
     }
 
     private void exportAll() {
+        List<School> schools = getSchools();
+
+        if (schools.isEmpty()) {
+            Toast.makeText(context,
+                    "لا توجد مؤسسات للتصدير",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         try {
-            List<School> list = schools();
-
-            if (list.isEmpty()) {
-                Toast.makeText(context, "لا توجد مؤسسات",
-                        Toast.LENGTH_SHORT).show();
-                return;
-            }
-
             initPdf();
 
-            for (School s : list) {
-                SchoolInfo school = schoolInfo(s.id);
-                if (school.name != null) {
-                    drawReport(school);
-                }
+            for (School school : schools) {
+                drawReport(school);
             }
 
             savePdf("UstadhPro_All_Schools.pdf");
 
         } catch (Exception e) {
-            Toast.makeText(context,
-                    "تعذر إنشاء التقرير: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show();
-        } finally {
             closePdf();
+            showError();
+        }
+    }
+
+    private void initPdf() {
+        pdf = new PdfDocument();
+        page = null;
+        pageNumber = 0;
+
+        try {
+            header = BitmapFactory.decodeResource(
+                    context.getResources(),
+                    R.drawable.ustadhpro_report_header
+            );
+        } catch (Exception ignored) {
+            header = null;
         }
     }
 
     private String safeName(String name) {
-        return name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        return safe(name)
+                .replaceAll("[\\\\/:*?\"<>|]", "_")
+                .replace(" ", "_");
     }
 
-    private void savePdf(String fileName) throws Exception {
+    private void savePdf(String fileName) {
         Uri uri = null;
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
-            values.put(MediaStore.MediaColumns.MIME_TYPE,
-                    "application/pdf");
-            values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                    Environment.DIRECTORY_DOWNLOADS);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+                values.put(MediaStore.MediaColumns.MIME_TYPE,
+                        "application/pdf");
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                        Environment.DIRECTORY_DOWNLOADS);
 
-            uri = context.getContentResolver().insert(
-                    MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    values);
+                uri = context.getContentResolver().insert(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                        values
+                );
 
-            if (uri == null) {
-                throw new IOException("تعذر إنشاء ملف PDF");
+                if (uri == null) throw new IOException(
+                        "تعذر إنشاء ملف PDF");
+
+                try (OutputStream out =
+                             context.getContentResolver().openOutputStream(uri)) {
+                    if (out == null) throw new IOException(
+                            "تعذر فتح الملف");
+                    pdf.writeTo(out);
+                }
+
+            } else {
+                File directory = context.getExternalFilesDir(
+                        Environment.DIRECTORY_DOWNLOADS);
+
+                if (directory == null) throw new IOException(
+                        "مجلد الحفظ غير متاح");
+
+                if (!directory.exists()) directory.mkdirs();
+
+                File file = new File(directory, fileName);
+
+                try (OutputStream out = new FileOutputStream(file)) {
+                    pdf.writeTo(out);
+                }
             }
 
-            try (OutputStream out =
-                         context.getContentResolver().openOutputStream(uri)) {
-                if (out == null) throw new IOException("تعذر حفظ الملف");
-                pdf.writeTo(out);
-            }
+            closePdf();
 
-        } else {
-            File folder = context.getExternalFilesDir(
-                    Environment.DIRECTORY_DOWNLOADS);
+            Toast.makeText(context,
+                    "تم إنشاء تقرير PDF بنجاح",
+                    Toast.LENGTH_LONG).show();
 
-            if (folder == null) {
-                throw new IOException("مجلد الحفظ غير متاح");
-            }
+            if (uri != null) sharePdf(uri);
 
-            if (!folder.exists()) folder.mkdirs();
-
-            File file = new File(folder, fileName);
-
-            try (OutputStream out = new FileOutputStream(file)) {
-                pdf.writeTo(out);
-            }
+        } catch (Exception e) {
+            closePdf();
+            showError();
         }
-
-        Toast.makeText(context,
-                "تم حفظ تقرير PDF بنجاح",
-                Toast.LENGTH_LONG).show();
-
-        if (uri != null) sharePdf(uri);
     }
 
     private void sharePdf(Uri uri) {
@@ -693,34 +724,41 @@ public class ExportHelper {
             context.startActivity(Intent.createChooser(
                     intent, "مشاركة تقرير PDF"));
 
-        } catch (Exception e) {
+        } catch (Exception ignored) {
             Toast.makeText(context,
-                    "تم الحفظ، تعذرت المشاركة",
-                    Toast.LENGTH_SHORT).show();
+                    "تم حفظ التقرير في مجلد التنزيلات",
+                    Toast.LENGTH_LONG).show();
         }
     }
 
     private void closePdf() {
-        if (activePage != null && pdf != null) {
+        if (page != null) {
             try {
-                pdf.finishPage(activePage);
+                pdf.finishPage(page);
             } catch (Exception ignored) {
             }
-            activePage = null;
+            page = null;
         }
 
         if (pdf != null) {
-            pdf.close();
+            try {
+                pdf.close();
+            } catch (Exception ignored) {
+            }
             pdf = null;
         }
-
-        canvas = null;
 
         if (header != null) {
             header.recycle();
             header = null;
         }
+
+        canvas = null;
+    }
+
+    private void showError() {
+        Toast.makeText(context,
+                "حدث خطأ أثناء إنشاء تقرير PDF",
+                Toast.LENGTH_LONG).show();
     }
 }
-
-    
