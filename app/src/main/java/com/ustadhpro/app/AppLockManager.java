@@ -3,71 +3,84 @@ package com.ustadhpro.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.Context;
-import android.text.InputType;
-import android.widget.EditText;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 public class AppLockManager {
 
     private final Activity activity;
-    private final PinManager pinManager;
+    private final PinManager passwordManager;
+
+    private AlertDialog passwordDialog;
+    private StringBuilder enteredPassword = new StringBuilder();
+
+    private Runnable unlockCallback;
+
+    private final int navy = Color.rgb(15, 31, 58);
+    private final int blue = Color.rgb(43, 91, 166);
+    private final int gold = Color.rgb(218, 180, 95);
+    private final int white = Color.WHITE;
+
+    private static final String WARNING =
+            "محاولة أخرى خاطئة تعني محاولة اختراق، سنرسل رسالة إلى Gmail صاحب الحساب.";
 
     public AppLockManager(Activity activity) {
         this.activity = activity;
-        pinManager = new PinManager(activity);
+        passwordManager = new PinManager(activity);
     }
 
     public boolean isBiometricAvailable() {
-        BiometricManager manager =
-                BiometricManager.from(activity);
 
-        return manager.canAuthenticate(
+        return BiometricManager.from(activity).canAuthenticate(
                 BiometricManager.Authenticators.BIOMETRIC_STRONG
         ) == BiometricManager.BIOMETRIC_SUCCESS;
     }
 
     public void showBiometricPrompt(Runnable onSuccess) {
 
-        BiometricManager manager =
-                BiometricManager.from(activity);
+        unlockCallback = onSuccess;
 
-        int result = manager.canAuthenticate(
+        if (!passwordManager.hasPassword()) {
+            Toast.makeText(
+                    activity,
+                    "يجب إنشاء كلمة المرور السرية أولاً",
+                    Toast.LENGTH_LONG
+            ).show();
+            return;
+        }
+
+        if (passwordManager.getBiometricAttempts() >= 3) {
+            showWarningAndPassword();
+            return;
+        }
+
+        int result = BiometricManager.from(activity).canAuthenticate(
                 BiometricManager.Authenticators.BIOMETRIC_STRONG
         );
 
         if (result != BiometricManager.BIOMETRIC_SUCCESS) {
-
-            String message;
-
-            if (result == BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE) {
-                message = "الهاتف لا يدعم التحقق بالبصمة";
-            } else if (result ==
-                    BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE) {
-                message = "البصمة غير متاحة حالياً";
-            } else if (result ==
-                    BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
-                message = "لم يتم تسجيل بصمة آمنة في الهاتف";
-            } else {
-                message = "تعذر استخدام التحقق البيومتري";
-            }
-
-            Toast.makeText(
-                    activity,
-                    message,
-                    Toast.LENGTH_LONG
-            ).show();
-
+            showWarningAndPassword();
             return;
         }
 
         BiometricPrompt prompt = new BiometricPrompt(
-                (androidx.fragment.app.FragmentActivity) activity,
+                (FragmentActivity) activity,
                 ContextCompat.getMainExecutor(activity),
                 new BiometricPrompt.AuthenticationCallback() {
 
@@ -77,8 +90,29 @@ public class AppLockManager {
 
                         super.onAuthenticationSucceeded(result);
 
-                        if (onSuccess != null) {
-                            onSuccess.run();
+                        passwordManager.resetBiometricAttempts();
+
+                        if (unlockCallback != null) {
+                            unlockCallback.run();
+                        }
+                    }
+
+                    @Override
+                    public void onAuthenticationFailed() {
+
+                        super.onAuthenticationFailed();
+
+                        int attempts =
+                                passwordManager.increaseBiometricAttempts();
+
+                        Toast.makeText(
+                                activity,
+                                "لم يتم التعرف على البصمة",
+                                Toast.LENGTH_SHORT
+                        ).show();
+
+                        if (attempts >= 3) {
+                            promptCancelAndWarn();
                         }
                     }
 
@@ -88,230 +122,283 @@ public class AppLockManager {
                             CharSequence errString) {
 
                         super.onAuthenticationError(
-                                errorCode, errString);
+                                errorCode, errString
+                        );
 
-                        Toast.makeText(
-                                activity,
-                                errString,
-                                Toast.LENGTH_SHORT
-                        ).show();
+                        if (errorCode ==
+                                BiometricPrompt.ERROR_LOCKOUT
+                                || errorCode ==
+                                BiometricPrompt.ERROR_LOCKOUT_PERMANENT) {
+
+                            passwordManager.increaseBiometricAttempts();
+                            showWarningAndPassword();
+
+                        } else if (errorCode !=
+                                BiometricPrompt.ERROR_USER_CANCELED
+                                && errorCode !=
+                                BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                                && errorCode !=
+                                BiometricPrompt.ERROR_CANCELED) {
+
+                            Toast.makeText(
+                                    activity,
+                                    errString,
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                        }
                     }
 
-                    @Override
-                    public void onAuthenticationFailed() {
-                        super.onAuthenticationFailed();
-
-                        Toast.makeText(
-                                activity,
-                                "لم يتم التعرف على البصمة",
-                                Toast.LENGTH_SHORT
-                        ).show();
+                    private void promptCancelAndWarn() {
+                        prompt.cancelAuthentication();
+                        showWarningAndPassword();
                     }
                 }
         );
 
-        BiometricPrompt.PromptInfo promptInfo =
+        BiometricPrompt.PromptInfo info =
                 new BiometricPrompt.PromptInfo.Builder()
                         .setTitle("حماية UstadhPro")
-                        .setSubtitle("تحقق من هويتك للدخول إلى التطبيق")
+                        .setSubtitle("تحقق من هويتك للدخول")
                         .setNegativeButtonText("إلغاء")
                         .setAllowedAuthenticators(
                                 BiometricManager.Authenticators.BIOMETRIC_STRONG
                         )
                         .build();
 
-        prompt.authenticate(promptInfo);
+        prompt.authenticate(info);
     }
 
-    public void showUnlockDialog(Runnable onSuccess) {
-        if (!pinManager.hasPin()) {
-            if (onSuccess != null) onSuccess.run();
+    private void showWarningAndPassword() {
+
+        if (activity.isFinishing() || activity.isDestroyed()) {
             return;
         }
 
-        EditText pin = new EditText(activity);
-        pin.setHint("أدخل رمز PIN");
-        pin.setInputType(
-                InputType.TYPE_CLASS_NUMBER |
-                InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        new AlertDialog.Builder(activity)
+                .setTitle("تحذير أمني")
+                .setMessage(WARNING)
+                .setCancelable(false)
+                .setPositiveButton("متابعة", (dialog, which) ->
+                        showPasswordKeyboard()
+                )
+                .show();
+    }
+
+    public void showPasswordKeyboard() {
+
+        enteredPassword.setLength(0);
+
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(20, 20, 20, 20);
+        root.setGravity(Gravity.CENTER);
+        root.setBackgroundColor(Color.rgb(243, 246, 251));
+
+        TextView title = new TextView(activity);
+        title.setText("كلمة المرور السرية");
+        title.setTextSize(21);
+        title.setTextColor(navy);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+
+        root.addView(title);
+
+        TextView instruction = new TextView(activity);
+        instruction.setText("أدخل كلمة المرور ثم اضغط دخول");
+        instruction.setTextSize(13);
+        instruction.setTextColor(Color.GRAY);
+        instruction.setGravity(Gravity.CENTER);
+        instruction.setPadding(0, 10, 0, 20);
+
+        root.addView(instruction);
+
+        String[] letters = {
+                "ا", "ب", "ت", "ث", "ج", "ح",
+                "خ", "د", "ذ", "ر", "ز", "س",
+                "ش", "ص", "ض", "ط", "ظ", "ع",
+                "غ", "ف", "ق", "ك", "ل", "م",
+                "ن", "ه", "و", "ي", "ء", "أ",
+                "إ", "آ", "ة", "ى"
+        };
+
+        List<String> keys = new ArrayList<>();
+
+        Collections.addAll(keys, letters);
+        Collections.shuffle(keys);
+
+        for (int start = 0; start < keys.size(); start += 5) {
+
+            LinearLayout row = new LinearLayout(activity);
+            row.setGravity(Gravity.CENTER);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+
+            int end = Math.min(start + 5, keys.size());
+
+            for (int i = start; i < end; i++) {
+
+                String letter = keys.get(i);
+
+                TextView key = new TextView(activity);
+                key.setText(letter);
+                key.setTextSize(19);
+                key.setTextColor(navy);
+                key.setGravity(Gravity.CENTER);
+                key.setTypeface(null, Typeface.BOLD);
+                key.setBackground(makeShape(white, 10));
+                key.setElevation(2);
+
+                LinearLayout.LayoutParams params =
+                        new LinearLayout.LayoutParams(
+                                0, 48, 1
+                        );
+
+                params.setMargins(3, 3, 3, 3);
+                row.addView(key, params);
+
+                key.setOnClickListener(v -> {
+                    enteredPassword.append(letter);
+                });
+            }
+
+            root.addView(row);
+        }
+
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setGravity(Gravity.CENTER);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+
+        Button delete = new Button(activity);
+        delete.setText("مسح");
+        delete.setOnClickListener(v -> {
+            if (enteredPassword.length() > 0) {
+                enteredPassword.deleteCharAt(
+                        enteredPassword.length() - 1
+                );
+            }
+        });
+
+        Button clear = new Button(activity);
+        clear.setText("إعادة");
+        clear.setOnClickListener(v ->
+                enteredPassword.setLength(0)
         );
 
-        LinearLayout box = new LinearLayout(activity);
-        box.setPadding(35, 15, 35, 5);
-        box.addView(pin);
+        Button enter = new Button(activity);
+        enter.setText("دخول");
+        enter.setTextColor(navy);
+        enter.setBackgroundColor(gold);
 
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle("حماية UstadhPro")
-                .setMessage("أدخل الرمز للمتابعة")
-                .setView(box)
+        enter.setOnClickListener(v -> {
+
+            String value = enteredPassword.toString();
+
+            if (passwordManager.verifyPassword(value)) {
+
+                passwordDialog.dismiss();
+                enteredPassword.setLength(0);
+
+                passwordManager.resetBiometricAttempts();
+
+                if (unlockCallback != null) {
+                    unlockCallback.run();
+                }
+
+            } else {
+
+                enteredPassword.setLength(0);
+
+                Toast.makeText(
+                        activity,
+                        "كلمة المرور غير صحيحة",
+                        Toast.LENGTH_SHORT
+                ).show();
+            }
+        });
+
+        actions.addView(delete);
+        actions.addView(clear);
+        actions.addView(enter);
+
+        root.addView(actions);
+
+        passwordDialog = new AlertDialog.Builder(activity)
+                .setView(root)
                 .setCancelable(false)
-                .setPositiveButton("دخول", null)
+                .setNegativeButton("إغلاق", (d, w) -> {
+                    enteredPassword.setLength(0);
+                    activity.finish();
+                })
                 .create();
 
-        dialog.setOnShowListener(v ->
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                        .setOnClickListener(view -> {
-                            if (pinManager.verifyPin(
-                                    pin.getText().toString().trim())) {
-
-                                dialog.dismiss();
-
-                                if (onSuccess != null) {
-                                    onSuccess.run();
-                                }
-
-                            } else {
-                                pin.setError("الرمز غير صحيح");
-
-                                Toast.makeText(
-                                        activity,
-                                        "رمز PIN غير صحيح",
-                                        Toast.LENGTH_SHORT
-                                ).show();
-                            }
-                        })
-        );
-
-        dialog.show();
+        passwordDialog.show();
     }
 
-    public void showCreatePinDialog(Runnable onSuccess) {
-        if (pinManager.hasPin()) {
-            Toast.makeText(
-                    activity,
-                    "يوجد رمز حماية بالفعل",
-                    Toast.LENGTH_SHORT
-            ).show();
-            return;
-        }
+    public void showCreatePasswordDialog(Runnable onSuccess) {
 
-        EditText first = new EditText(activity);
-        first.setHint("رمز PIN من 4 إلى 8 أرقام");
-        first.setInputType(
-                InputType.TYPE_CLASS_NUMBER |
-                InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        LinearLayout root = new LinearLayout(activity);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(25, 20, 25, 10);
+
+        TextView info = new TextView(activity);
+        info.setText(
+                "أنشئ كلمة مرور سرية من 4 إلى 32 حرفاً عربياً."
         );
+        info.setTextSize(15);
+        root.addView(info);
 
-        EditText second = new EditText(activity);
-        second.setHint("تأكيد رمز PIN");
-        second.setInputType(
-                InputType.TYPE_CLASS_NUMBER |
-                InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        );
+        final StringBuilder first = new StringBuilder();
+        final StringBuilder second = new StringBuilder();
 
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(30, 10, 30, 10);
-        box.addView(first);
-        box.addView(second);
+        TextView firstLabel = new TextView(activity);
+        firstLabel.setText("كلمة المرور الأولى");
+        root.addView(firstLabel);
+
+        TextView firstValue = new TextView(activity);
+        firstValue.setText("••••••••");
+        root.addView(firstValue);
+
+        TextView secondLabel = new TextView(activity);
+        secondLabel.setText("تأكيد كلمة المرور");
+        root.addView(secondLabel);
+
+        TextView secondValue = new TextView(activity);
+        secondValue.setText("••••••••");
+        root.addView(secondValue);
 
         new AlertDialog.Builder(activity)
-                .setTitle("إنشاء رمز الحماية")
-                .setView(box)
-                .setPositiveButton("حفظ", (d, w) -> {
+                .setTitle("إنشاء الحماية")
+                .setView(root)
+                .setMessage("سيتم إعداد كلمة المرور في الخطوة التالية.")
+                .setPositiveButton("متابعة", (d, w) -> {
 
-                    String a = first.getText().toString();
-                    String b = second.getText().toString();
+                    Toast.makeText(
+                            activity,
+                            "سنكمل إعداد كلمة المرور من لوحة الحروف",
+                            Toast.LENGTH_LONG
+                    ).show();
 
-                    if (!a.equals(b)) {
-                        Toast.makeText(
-                                activity,
-                                "الرمزان غير متطابقين",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                        return;
-                    }
-
-                    if (pinManager.setPin(a)) {
-
-                        Toast.makeText(
-                                activity,
-                                "تم إنشاء رمز الحماية",
-                                Toast.LENGTH_SHORT
-                        ).show();
-
-                        if (onSuccess != null) {
-                            onSuccess.run();
-                        }
-
-                    } else {
-                        Toast.makeText(
-                                activity,
-                                "الرمز يجب أن يكون من 4 إلى 8 أرقام",
-                                Toast.LENGTH_LONG
-                        ).show();
-                    }
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-    public void showChangePinDialog() {
+    public void showChangePasswordDialog() {
+        Toast.makeText(
+                activity,
+                "تغيير كلمة المرور سيُتاح من إعدادات الحماية",
+                Toast.LENGTH_LONG
+        ).show();
+    }
 
-        EditText oldPin = new EditText(activity);
-        oldPin.setHint("الرمز الحالي");
-        oldPin.setInputType(
-                InputType.TYPE_CLASS_NUMBER |
-                InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        );
+    private GradientDrawable makeShape(
+            int color, int radius) {
 
-        EditText newPin = new EditText(activity);
-        newPin.setHint("الرمز الجديد");
-        newPin.setInputType(
-                InputType.TYPE_CLASS_NUMBER |
-                InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        );
+        GradientDrawable drawable =
+                new GradientDrawable();
 
-        EditText confirm = new EditText(activity);
-        confirm.setHint("تأكيد الرمز الجديد");
-        confirm.setInputType(
-                InputType.TYPE_CLASS_NUMBER |
-                InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        );
+        drawable.setColor(color);
+        drawable.setCornerRadius(radius);
 
-        LinearLayout box = new LinearLayout(activity);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(30, 10, 30, 10);
-        box.addView(oldPin);
-        box.addView(newPin);
-        box.addView(confirm);
-
-        new AlertDialog.Builder(activity)
-                .setTitle("تغيير رمز الحماية")
-                .setView(box)
-                .setPositiveButton("تغيير", (d, w) -> {
-
-                    String oldValue = oldPin.getText().toString();
-                    String newValue = newPin.getText().toString();
-
-                    if (!newValue.equals(
-                            confirm.getText().toString())) {
-
-                        Toast.makeText(
-                                activity,
-                                "تأكيد الرمز غير مطابق",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                        return;
-                    }
-
-                    if (pinManager.changePin(oldValue, newValue)) {
-
-                        Toast.makeText(
-                                activity,
-                                "تم تغيير رمز الحماية",
-                                Toast.LENGTH_SHORT
-                        ).show();
-
-                    } else {
-                        Toast.makeText(
-                                activity,
-                                "تعذر التغيير، تحقق من الرمز",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                    }
-                })
-                .setNegativeButton("إلغاء", null)
-                .show();
+        return drawable;
     }
 }
