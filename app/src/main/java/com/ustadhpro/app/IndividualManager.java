@@ -50,7 +50,8 @@ public class IndividualManager {
     private static final int UNPAID_BG = 0xFFFFF1E5;
     private static final int UNPAID_BORDER = 0xFFF0BD8D;
 
-    private static final String MARK = "[[USTADHPRO_SESSION_V1]]";
+    private static final String MARK =
+            "[[USTADHPRO_SESSION_V1]]";
 
     public IndividualManager(Context c) {
         this(c, 0, "");
@@ -79,8 +80,8 @@ public class IndividualManager {
     }
 
     private String today() {
-        return new SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                .format(new Date());
+        return new SimpleDateFormat(
+                "yyyy-MM-dd", Locale.US).format(new Date());
     }
 
     private String money(double n) {
@@ -100,7 +101,11 @@ public class IndividualManager {
         GradientDrawable d = new GradientDrawable();
         d.setColor(color);
         d.setCornerRadius(dp(15));
-        if (stroke != 0) d.setStroke(dp(1), stroke);
+
+        if (stroke != 0) {
+            d.setStroke(dp(1), stroke);
+        }
+
         return d;
     }
 
@@ -112,7 +117,9 @@ public class IndividualManager {
         return l;
     }
 
-    private TextView text(String s, int size, int color, boolean bold) {
+    private TextView text(
+            String s, int size, int color, boolean bold) {
+
         TextView v = new TextView(context);
         v.setText(s);
         v.setTextSize(size);
@@ -120,7 +127,11 @@ public class IndividualManager {
         v.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         v.setTextDirection(View.TEXT_DIRECTION_RTL);
         v.setPadding(dp(5), dp(7), dp(5), dp(7));
-        if (bold) v.setTypeface(null, Typeface.BOLD);
+
+        if (bold) {
+            v.setTypeface(null, Typeface.BOLD);
+        }
+
         return v;
     }
 
@@ -132,10 +143,14 @@ public class IndividualManager {
         return v;
     }
 
-    private void addButton(LinearLayout l, String s, Runnable action) {
+    private void addButton(
+            LinearLayout l, String s, Runnable action) {
+
         TextView b = button(s);
+
         LinearLayout.LayoutParams p =
                 new LinearLayout.LayoutParams(-1, -2);
+
         p.setMargins(0, dp(5), 0, dp(5));
         l.addView(b, p);
         b.setOnClickListener(v -> action.run());
@@ -149,11 +164,14 @@ public class IndividualManager {
 
         LinearLayout.LayoutParams p =
                 new LinearLayout.LayoutParams(-1, -2);
+
         p.setMargins(0, dp(5), 0, dp(5));
         l.addView(card, p);
     }
 
-    private EditText edit(String hint, String value, int type) {
+    private EditText edit(
+            String hint, String value, int type) {
+
         EditText e = new EditText(context);
         e.setHint(hint);
         e.setText(value);
@@ -165,6 +183,7 @@ public class IndividualManager {
         e.setTextDirection(View.TEXT_DIRECTION_RTL);
         e.setPadding(dp(10), dp(8), dp(10), dp(8));
         e.setBackground(shape(Color.WHITE, 0xFFD9DFE8));
+
         return e;
     }
 
@@ -181,19 +200,25 @@ public class IndividualManager {
 
     private boolean validSchool() {
         if (schoolId > 0) return true;
+
         toast("يرجى فتح الحصص الفردية من داخل المؤسسة");
         return false;
     }
 
     private void toast(String s) {
-        Toast.makeText(context, s, Toast.LENGTH_SHORT).show();
+        Toast.makeText(
+                context, s, Toast.LENGTH_SHORT).show();
     }
 
     private double scalar(String sql, String[] args) {
         Cursor c = null;
+
         try {
-            c = helper.getReadableDatabase().rawQuery(sql, args);
+            c = helper.getReadableDatabase()
+                    .rawQuery(sql, args);
+
             return c.moveToFirst() ? c.getDouble(0) : 0;
+
         } finally {
             if (c != null) c.close();
         }
@@ -223,7 +248,8 @@ public class IndividualManager {
 
     // نظام التنقل بين الصفحات
 
-    private void page(String title, View content, Runnable back) {
+    private void page(
+            String title, View content, Runnable back) {
 
         LinearLayout root = vertical();
 
@@ -245,6 +271,7 @@ public class IndividualManager {
                     .create();
 
             mainDialog.setOnKeyListener((dialog, key, event) -> {
+
                 if (key == KeyEvent.KEYCODE_BACK &&
                         event.getAction() == KeyEvent.ACTION_UP) {
 
@@ -254,8 +281,10 @@ public class IndividualManager {
                     } else {
                         mainDialog.dismiss();
                     }
+
                     return true;
                 }
+
                 return false;
             });
 
@@ -288,7 +317,9 @@ public class IndividualManager {
         LinearLayout l = vertical();
 
         TextView school = text(
-                "المؤسسة: " + schoolName, 14, GOLD, true);
+                "المؤسسة: " + schoolName,
+                14, GOLD, true);
+
         school.setGravity(Gravity.CENTER);
         l.addView(school);
 
@@ -319,8 +350,7 @@ public class IndividualManager {
                     new String[]{
                             String.valueOf(id),
                             String.valueOf(schoolId)
-                    }
-            );
+                    });
 
             if (!c.moveToFirst()) {
                 toast("التلميذ غير موجود في هذه المؤسسة");
@@ -342,8 +372,7 @@ public class IndividualManager {
     public void openSearchSession(
             long studentIdValue,
             String studentNameValue,
-            long sessionId
-    ) {
+            long sessionId) {
 
         if (!validSchool()) return;
 
@@ -369,8 +398,7 @@ public class IndividualManager {
                             String.valueOf(sessionId),
                             String.valueOf(studentId),
                             String.valueOf(schoolId)
-                    }
-            );
+                    });
 
             if (!c.moveToFirst()) {
                 toast("الحصة غير موجودة في هذه المؤسسة");
@@ -391,10 +419,12 @@ public class IndividualManager {
     private void addStudent() {
 
         EditText name = edit(
-                "الاسم واللقب", "", InputType.TYPE_CLASS_TEXT);
+                "الاسم واللقب", "",
+                InputType.TYPE_CLASS_TEXT);
 
         EditText level = edit(
-                "المستوى الدراسي", "", InputType.TYPE_CLASS_TEXT);
+                "المستوى الدراسي", "",
+                InputType.TYPE_CLASS_TEXT);
 
         EditText phone = edit(
                 "رقم هاتف ولي الأمر", "",
@@ -411,7 +441,8 @@ public class IndividualManager {
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("حفظ", (d, w) -> {
 
-                    String n = name.getText().toString().trim();
+                    String n = name.getText()
+                            .toString().trim();
 
                     if (n.isEmpty()) {
                         toast("يرجى إدخال الاسم واللقب");
@@ -421,11 +452,13 @@ public class IndividualManager {
                     ContentValues v = new ContentValues();
                     v.put("school_id", schoolId);
                     v.put("name", n);
-                    v.put("level", level.getText().toString().trim());
+                    v.put("level",
+                            level.getText().toString().trim());
                     v.put("guardian_phone",
                             phone.getText().toString().trim());
 
-                    long result = db().insert("students", null, v);
+                    long result = db().insert(
+                            "students", null, v);
 
                     if (result != -1) {
                         toast("تمت إضافة التلميذ");
@@ -467,7 +500,8 @@ public class IndividualManager {
                                 "AND name LIKE ? ORDER BY name",
                         new String[]{
                                 String.valueOf(schoolId),
-                                "%" + search.getText().toString().trim() + "%"
+                                "%" + search.getText()
+                                        .toString().trim() + "%"
                         });
 
                 if (!c.moveToFirst()) {
@@ -556,9 +590,7 @@ public class IndividualManager {
 
         page("قائمة التلاميذ", l, this::showMenu);
     }
-        // =========================================
-    // إعدادات التلميذ
-    // =========================================
+        // إعدادات التلميذ
 
     private void showStudentSettings() {
 
@@ -644,7 +676,8 @@ public class IndividualManager {
                 }).show();
     }
 
-    private void editStudentField(String column, String title) {
+    private void editStudentField(
+            String column, String title) {
 
         if (!column.equals("level") &&
                 !column.equals("guardian_phone")) return;
@@ -661,7 +694,9 @@ public class IndividualManager {
                             String.valueOf(schoolId)
                     });
 
-            if (c.moveToFirst()) old = safe(c.getString(0));
+            if (c.moveToFirst()) {
+                old = safe(c.getString(0));
+            }
 
         } finally {
             if (c != null) c.close();
@@ -680,7 +715,8 @@ public class IndividualManager {
                 .setPositiveButton("حفظ", (d, w) -> {
 
                     ContentValues v = new ContentValues();
-                    v.put(column, e.getText().toString().trim());
+                    v.put(column,
+                            e.getText().toString().trim());
 
                     int r = db().update(
                             "students", v,
@@ -726,9 +762,7 @@ public class IndividualManager {
                 }).show();
     }
 
-    // =========================================
     // قائمة حصص التلميذ
-    // =========================================
 
     private void showStudentSessions() {
 
@@ -830,9 +864,7 @@ public class IndividualManager {
         page("حصص " + studentName, l, this::showStudents);
     }
 
-    // =========================================
     // إضافة حصة
-    // =========================================
 
     private void addSession() {
 
@@ -954,23 +986,7 @@ public class IndividualManager {
 
                 }).show();
     }
-                        if (result != -1) {
-                        database.setTransactionSuccessful();
-                    }
-
-                } finally {
-                    database.endTransaction();
-                }
-
-                if (result != -1) {
-                    toast("تمت إضافة الحصة رقم " + number);
-                    showStudentSessions();
-                } else {
-                    toast("تعذرت إضافة الحصة");
-                }
-
-            }).show();
-    }
+        // التحقق من صيغة الوقت
 
     private boolean validTime(String time) {
         if (time == null || time.trim().isEmpty()) return true;
@@ -998,13 +1014,13 @@ public class IndividualManager {
 
         String details =
                 "رقم الحصة: " + number +
-                        "\nالتاريخ: " + date +
-                        "\nوقت البداية: " + (start.isEmpty() ? "غير محدد" : start) +
-                        "\nوقت النهاية: " + (end.isEmpty() ? "غير محدد" : end) +
-                        "\nالموضوع: " + data[0] +
-                        "\nالمبلغ: " + money(value) +
-                        "\nالملاحظات: " + data[1] +
-                        "\nحالة الدفع: " + (paid ? "تم الدفع" : "لم يتم الدفع");
+                "\nالتاريخ: " + date +
+                "\nوقت البداية: " + (start.isEmpty() ? "غير محدد" : start) +
+                "\nوقت النهاية: " + (end.isEmpty() ? "غير محدد" : end) +
+                "\nالموضوع: " + data[0] +
+                "\nالمبلغ: " + money(value) +
+                "\nالملاحظات: " + data[1] +
+                "\nحالة الدفع: " + (paid ? "تم الدفع" : "لم يتم الدفع");
 
         AlertDialog detailsDialog = new AlertDialog.Builder(context)
                 .setTitle("تفاصيل الحصة " + number)
@@ -1084,7 +1100,6 @@ public class IndividualManager {
         c.close();
 
         ContentValues v = new ContentValues();
-
         v.put("notes", pack(old[0], old[1], paid));
 
         int r = db().update(
@@ -1319,7 +1334,8 @@ public class IndividualManager {
                 }).show();
     }
 
-    private void displayPeriodSummary(String from, String to) {
+    private void displayPeriodSummary(
+            String from, String to) {
 
         String[] a = {
                 String.valueOf(schoolId),
@@ -1370,25 +1386,32 @@ public class IndividualManager {
 
     // حفظ موضوع الحصة والملاحظات وحالة الدفع
 
-    private String pack(String topic, String notes, boolean paid) {
+    private String pack(
+            String topic, String notes, boolean paid) {
+
         try {
-            String data = (topic == null ? "" : topic)
-                    + "\n" + (notes == null ? "" : notes)
-                    + "\n" + (paid ? "1" : "0");
+            String data =
+                    (topic == null ? "" : topic)
+                    + "\n"
+                    + (notes == null ? "" : notes)
+                    + "\n"
+                    + (paid ? "1" : "0");
 
             return MARK
                     + android.util.Base64.encodeToString(
-                    data.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    data.getBytes(
+                            java.nio.charset.StandardCharsets.UTF_8),
                     android.util.Base64.NO_WRAP);
 
         } catch (Exception e) {
-            return (notes == null ? "" : notes);
+            return notes == null ? "" : notes;
         }
     }
 
     // قراءة بيانات الحصة
 
     private String[] unpack(String value) {
+
         String[] result = {"", "", "0"};
 
         if (value == null || value.isEmpty()) {
@@ -1407,8 +1430,7 @@ public class IndividualManager {
                     android.util.Base64.decode(
                             encoded,
                             android.util.Base64.DEFAULT),
-                    java.nio.charset.StandardCharsets.UTF_8
-            );
+                    java.nio.charset.StandardCharsets.UTF_8);
 
             String[] parts = data.split("\n", -1);
 
