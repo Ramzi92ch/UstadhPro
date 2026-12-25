@@ -1,7 +1,10 @@
+
+
 package com.ustadhpro.app;
 
 import android.app.*;
 import android.content.*;
+import android.content.ContentValues;
 import android.database.*;
 import android.database.sqlite.*;
 import android.graphics.*;
@@ -90,6 +93,7 @@ public class ExportHelper {
     public ExportHelper(Context context) {
         this.context = context;
         this.dbHelper = new DatabaseHelper(context);
+        dateFormat.setLenient(false);
     }
 
     private String safe(String value) {
@@ -145,6 +149,7 @@ public class ExportHelper {
         }
 
         String[] names = new String[schools.size()];
+
         for (int i = 0; i < schools.size(); i++) {
             names[i] = schools.get(i).name;
         }
@@ -158,8 +163,7 @@ public class ExportHelper {
     }
 
     private void chooseDates(School school) {
-        Calendar now = Calendar.getInstance();
-        String today = dateFormat.format(now.getTime());
+        String today = dateFormat.format(new Date());
 
         LinearLayout box = new LinearLayout(context);
         box.setPadding(35, 20, 35, 10);
@@ -302,7 +306,8 @@ public class ExportHelper {
 
         return f;
     }
-        private TextPaint paint(int size, int color, boolean bold) {
+
+    private TextPaint paint(int size, int color, boolean bold) {
         TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         p.setTextSize(size);
         p.setColor(color);
@@ -316,11 +321,11 @@ public class ExportHelper {
                           int width, int size, int color,
                           boolean bold, Layout.Alignment alignment) {
 
+        String text = safe(value);
         TextPaint p = paint(size, color, bold);
 
         StaticLayout layout = StaticLayout.Builder
-                .obtain(safe(value), 0, safe(value).length(),
-                        p, Math.max(1, width))
+                .obtain(text, 0, text.length(), p, Math.max(1, width))
                 .setAlignment(alignment)
                 .setTextDirection(TextDirectionHeuristics.RTL)
                 .setIncludePad(false)
@@ -334,6 +339,7 @@ public class ExportHelper {
 
     private void startPage() {
         pageNumber++;
+
         PdfDocument.PageInfo info =
                 new PdfDocument.PageInfo.Builder(W, H, pageNumber).create();
 
@@ -348,7 +354,10 @@ public class ExportHelper {
             float imageHeight = W * ratio;
 
             RectF dst = new RectF(0, top, W, top + imageHeight);
-            canvas.drawBitmap(header, null, dst, new Paint(Paint.ANTI_ALIAS_FLAG));
+
+            canvas.drawBitmap(header, null, dst,
+                    new Paint(Paint.ANTI_ALIAS_FLAG));
+
             top += imageHeight + 15;
         }
 
@@ -372,6 +381,7 @@ public class ExportHelper {
             canvas.drawText("USTADHPRO",
                     W / 2f - 28, H - 17,
                     paint(9, NAVY, true));
+
             pdf.finishPage(page);
             page = null;
             canvas = null;
@@ -384,7 +394,9 @@ public class ExportHelper {
     }
 
     private void ensureSpace(float height) {
-        if (y + height > BOTTOM) nextPage();
+        if (y + height > BOTTOM) {
+            nextPage();
+        }
     }
 
     private void sectionTitle(String title) {
@@ -399,7 +411,8 @@ public class ExportHelper {
         );
 
         drawText(title, M + 5, y + 6, CW - 10,
-                13, WHITE, true, Layout.Alignment.ALIGN_CENTER);
+                13, WHITE, true,
+                Layout.Alignment.ALIGN_CENTER);
 
         y += 37;
     }
@@ -415,20 +428,15 @@ public class ExportHelper {
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         line.setColor(Color.rgb(232, 236, 243));
         line.setStrokeWidth(0.6f);
+
         canvas.drawLine(x, top + height, x + width,
                 top + height, line);
 
         drawText(value, x + 3, top + 5, width - 6,
-                headerCell ? 10 : 10,
-                headerCell ? NAVY : INK,
-                headerCell,
-                Layout.Alignment.ALIGN_CENTER);
+                10, headerCell ? NAVY : INK,
+                headerCell, Layout.Alignment.ALIGN_CENTER);
     }
 
-    /*
-     * الأعمدة تُرسم من اليمين إلى اليسار.
-     * widths ترتيبها هو نفسه ترتيب العناوين والبيانات.
-     */
     private void drawTable(String[] headers,
                            int[] widths,
                            List<String[]> rows) {
@@ -442,7 +450,12 @@ public class ExportHelper {
         drawTableRow(headers, widths, right, true);
 
         for (String[] row : rows) {
-            ensureSpace(30);
+
+            if (y + 30 > BOTTOM) {
+                nextPage();
+                drawTableRow(headers, widths, right, true);
+            }
+
             drawTableRow(row, widths, right, false);
         }
 
@@ -485,7 +498,8 @@ public class ExportHelper {
 
         if (data.isEmpty()) {
             data.add(new String[]{
-                    "لا توجد بيانات", "", "0", "0", amount(0), amount(0)
+                    "لا توجد بيانات", "", "0", "0",
+                    amount(0), amount(0)
             });
         }
 
@@ -506,7 +520,9 @@ public class ExportHelper {
         }
 
         if (data.isEmpty()) {
-            data.add(new String[]{"لا توجد بيانات", "0", amount(0)});
+            data.add(new String[]{
+                    "لا توجد بيانات", "0", amount(0)
+            });
         }
 
         return data;
@@ -548,30 +564,8 @@ public class ExportHelper {
 
         y += 65;
     }
-        private void drawTable(String[] headers,
-                           int[] widths,
-                           List<String[]> rows) {
 
-        int totalWidth = 0;
-        for (int width : widths) totalWidth += width;
-
-        int right = (W + totalWidth) / 2;
-
-        ensureSpace(42);
-        drawTableRow(headers, widths, right, true);
-
-        for (String[] row : rows) {
-            if (y + 30 > BOTTOM) {
-                nextPage();
-                drawTableRow(headers, widths, right, true);
-            }
-
-            drawTableRow(row, widths, right, false);
-        }
-
-        y += 10;
-        }
-        private void drawReport(School school) {
+    private void drawReport(School school) {
         currentSchool = school;
 
         startPage();
@@ -662,6 +656,7 @@ public class ExportHelper {
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
                 values.put(MediaStore.MediaColumns.MIME_TYPE,
@@ -674,24 +669,32 @@ public class ExportHelper {
                         values
                 );
 
-                if (uri == null) throw new IOException(
-                        "تعذر إنشاء ملف PDF");
+                if (uri == null) {
+                    throw new IOException("تعذر إنشاء ملف PDF");
+                }
 
                 try (OutputStream out =
                              context.getContentResolver().openOutputStream(uri)) {
-                    if (out == null) throw new IOException(
-                            "تعذر فتح الملف");
+
+                    if (out == null) {
+                        throw new IOException("تعذر فتح الملف");
+                    }
+
                     pdf.writeTo(out);
                 }
 
             } else {
+
                 File directory = context.getExternalFilesDir(
                         Environment.DIRECTORY_DOWNLOADS);
 
-                if (directory == null) throw new IOException(
-                        "مجلد الحفظ غير متاح");
+                if (directory == null) {
+                    throw new IOException("مجلد الحفظ غير متاح");
+                }
 
-                if (!directory.exists()) directory.mkdirs();
+                if (!directory.exists() && !directory.mkdirs()) {
+                    throw new IOException("تعذر إنشاء مجلد الحفظ");
+                }
 
                 File file = new File(directory, fileName);
 
@@ -706,7 +709,9 @@ public class ExportHelper {
                     "تم إنشاء تقرير PDF بنجاح",
                     Toast.LENGTH_LONG).show();
 
-            if (uri != null) sharePdf(uri);
+            if (uri != null) {
+                sharePdf(uri);
+            }
 
         } catch (Exception e) {
             closePdf();
