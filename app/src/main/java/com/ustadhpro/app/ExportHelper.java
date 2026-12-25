@@ -777,3 +777,4 @@ private void closePdf() {
         header = null;
     }
 }
+}
