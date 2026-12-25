@@ -43,10 +43,15 @@ public class MainActivity extends AppCompatActivity {
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
 
-        showWelcome();
+        if (pinManager.hasPin() && !pinManager.isLockEnabled()) {
+            showDashboard();
+        } else {
+            showWelcome();
+        }
     }
 
     private void showWelcome() {
+
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setGravity(Gravity.CENTER);
@@ -54,31 +59,71 @@ public class MainActivity extends AppCompatActivity {
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         layout.setBackground(gradient(navy, blue));
 
-        addWelcomeText(layout, "UstadhPro", 38, gold, true, 12);
-        addWelcomeText(layout, "نظام إدارة الأستاذ", 21, white, true, 8);
-        addWelcomeText(layout, "إدارة تعليمية ومالية في مكان واحد",
-                14, Color.rgb(220, 227, 239), false, 15);
-        addWelcomeText(layout, "YOUR EDUCATIONAL MANAGEMENT SPACE",
-                10, gold, true, 55);
+        addWelcomeText(layout, "UstadhPro",
+                38, gold, true, 12);
+
+        addWelcomeText(layout, "مرحباً بك",
+                25, white, true, 8);
+
+        addWelcomeText(layout, "نظام إدارة الأستاذ",
+                16, white, true, 8);
+
+        addWelcomeText(layout,
+                "إدارة تعليمية ومالية في مكان واحد",
+                13, Color.rgb(220, 227, 239), false, 35);
+
+        addWelcomeText(layout, "◉",
+                65, gold, true, 10);
+
+        addWelcomeText(layout, "الدخول بالبصمة",
+                20, white, true, 8);
 
         layout.addView(actionButton(
-                "الدخول إلى التطبيق  ←", gold, navy,
-                v -> enterApplication()
+                "التحقق بالبصمة",
+                gold,
+                navy,
+                v -> authenticateWithBiometric()
         ));
 
-        addSpace(layout, 14);
+        addSpace(layout, 16);
 
         layout.addView(actionButton(
-                "إعدادات الحماية", Color.rgb(235, 240, 248), navy,
+                "ضبط الحماية",
+                Color.rgb(235, 240, 248),
+                navy,
                 v -> showSecurity()
         ));
+
+        addSpace(layout, 35);
+
+        addWelcomeText(layout,
+                "YOUR EDUCATIONAL MANAGEMENT SPACE",
+                10, gold, true, 0);
 
         setContentView(layout);
     }
 
+    private void authenticateWithBiometric() {
+
+        if (!pinManager.hasPin() || !pinManager.isLockEnabled()) {
+            Toast.makeText(
+                    this,
+                    "يرجى ضبط الحماية أولاً",
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+
+        lockManager.showBiometricPrompt(this::showDashboard);
+    }
+
     private void addWelcomeText(
-            LinearLayout layout, String value,
-            int size, int color, boolean bold, int space) {
+            LinearLayout layout,
+            String value,
+            int size,
+            int color,
+            boolean bold,
+            int space) {
 
         TextView view = text(value, size, color, bold);
         view.setGravity(Gravity.CENTER);
@@ -86,15 +131,8 @@ public class MainActivity extends AppCompatActivity {
         addSpace(layout, space);
     }
 
-    private void enterApplication() {
-        if (pinManager.isLockEnabled()) {
-            lockManager.showUnlockDialog(this::showDashboard);
-        } else {
-            showDashboard();
-        }
-    }
-
     private void showDashboard() {
+
         View home = UstadhHomeBridge.create(
                 this,
                 () -> new SchoolManager(this).showSchools(),
@@ -133,6 +171,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showBackupOptions() {
+
         String[] options = {
                 "إنشاء نسخة احتياطية",
                 "استرجاع نسخة احتياطية"
@@ -141,11 +180,13 @@ public class MainActivity extends AppCompatActivity {
         new AlertDialog.Builder(this)
                 .setTitle("النسخ الاحتياطي")
                 .setItems(options, (dialog, which) -> {
+
                     if (which == 0) {
                         confirmBackup();
                     } else {
                         confirmRestore();
                     }
+
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
@@ -170,8 +211,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void confirmAction(
-            String title, String message,
-            String positive, Runnable action) {
+            String title,
+            String message,
+            String positive,
+            Runnable action) {
 
         new AlertDialog.Builder(this)
                 .setTitle(title)
@@ -182,6 +225,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showSettings() {
+
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -211,7 +255,7 @@ public class MainActivity extends AppCompatActivity {
                 this::showBackupOptions);
 
         addSettingCard(layout, "الحماية وقفل PIN",
-                "إنشاء وتغيير رمز الدخول وإدارة القفل", "🔒", navy,
+                "إدارة البصمة ورمز الحماية", "🔒", navy,
                 this::showSecurity);
 
         addSpace(layout, 20);
@@ -225,8 +269,11 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void addSettingCard(
-            LinearLayout parent, String title,
-            String description, String icon, int color,
+            LinearLayout parent,
+            String title,
+            String description,
+            String icon,
+            int color,
             Runnable action) {
 
         LinearLayout card = new LinearLayout(this);
@@ -242,6 +289,7 @@ public class MainActivity extends AppCompatActivity {
         card.addView(text(description, 11, Color.GRAY, false));
 
         card.setOnClickListener(v -> action.run());
+
         parent.addView(card);
         addSpace(parent, 10);
     }
@@ -260,17 +308,17 @@ public class MainActivity extends AppCompatActivity {
         if (enabled) {
             options = new String[]{
                     "تغيير رمز PIN",
-                    "تعطيل قفل التطبيق"
+                    "تعطيل الحماية بالبصمة"
             };
         } else {
             options = new String[]{
                     "تغيير رمز PIN",
-                    "تفعيل قفل التطبيق"
+                    "إعادة تفعيل الحماية بالبصمة"
             };
         }
 
         new AlertDialog.Builder(this)
-                .setTitle("الحماية وقفل PIN")
+                .setTitle("ضبط الحماية")
                 .setItems(options, (dialog, which) -> {
 
                     if (which == 0) {
@@ -290,12 +338,25 @@ public class MainActivity extends AppCompatActivity {
 
     private void enableSecurity() {
 
-        if (pinManager.setLockEnabled(true)) {
+        if (!lockManager.isBiometricAvailable()) {
             Toast.makeText(
                     this,
-                    "تم تفعيل قفل التطبيق بنجاح",
+                    "يجب تسجيل بصمة آمنة في الهاتف أولاً",
+                    Toast.LENGTH_LONG
+            ).show();
+            return;
+        }
+
+        if (pinManager.setLockEnabled(true)) {
+
+            Toast.makeText(
+                    this,
+                    "تم تفعيل الحماية بالبصمة",
                     Toast.LENGTH_SHORT
             ).show();
+
+            showWelcome();
+
         } else {
             Toast.makeText(
                     this,
@@ -319,9 +380,9 @@ public class MainActivity extends AppCompatActivity {
         box.addView(pin);
 
         new AlertDialog.Builder(this)
-                .setTitle("تعطيل قفل التطبيق")
+                .setTitle("تعطيل الحماية")
                 .setMessage(
-                        "أدخل رمز PIN الحالي للتأكيد. سيبقى الرمز محفوظاً ويمكنك إعادة تفعيل القفل لاحقاً."
+                        "أدخل رمز PIN الحالي لتعطيل التحقق بالبصمة. سيبقى الرمز محفوظاً ويمكنك إعادة تفعيل الحماية لاحقاً."
                 )
                 .setView(box)
                 .setPositiveButton("تعطيل", (dialog, which) -> {
@@ -339,15 +400,19 @@ public class MainActivity extends AppCompatActivity {
                     }
 
                     if (pinManager.setLockEnabled(false)) {
+
                         Toast.makeText(
                                 this,
-                                "تم تعطيل قفل التطبيق مع الاحتفاظ بالرمز",
-                                Toast.LENGTH_LONG
+                                "تم تعطيل الحماية بنجاح",
+                                Toast.LENGTH_SHORT
                         ).show();
+
+                        showDashboard();
+
                     } else {
                         Toast.makeText(
                                 this,
-                                "تعذر تعطيل القفل",
+                                "تعذر تعطيل الحماية",
                                 Toast.LENGTH_SHORT
                         ).show();
                     }
@@ -357,7 +422,10 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private TextView text(
-            String value, int size, int color, boolean bold) {
+            String value,
+            int size,
+            int color,
+            boolean bold) {
 
         TextView view = new TextView(this);
         view.setText(value);
@@ -366,12 +434,17 @@ public class MainActivity extends AppCompatActivity {
         view.setGravity(Gravity.RIGHT);
         view.setIncludeFontPadding(true);
 
-        if (bold) view.setTypeface(null, Typeface.BOLD);
+        if (bold) {
+            view.setTypeface(null, Typeface.BOLD);
+        }
+
         return view;
     }
 
     private View actionButton(
-            String title, int color, int textColor,
+            String title,
+            int color,
+            int textColor,
             View.OnClickListener listener) {
 
         TextView button = text(title, 16, textColor, true);
@@ -379,6 +452,7 @@ public class MainActivity extends AppCompatActivity {
         button.setPadding(dp(15), dp(16), dp(15), dp(16));
         button.setBackground(shape(color, 15));
         button.setOnClickListener(listener);
+
         return button;
     }
 
@@ -397,26 +471,39 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void addSpace(LinearLayout layout, int height) {
-        layout.addView(new View(this),
-                new LinearLayout.LayoutParams(1, dp(height)));
+        layout.addView(
+                new View(this),
+                new LinearLayout.LayoutParams(1, dp(height))
+        );
     }
 
     private int dp(int value) {
-        return (int) (value *
-                getResources().getDisplayMetrics().density);
+        return (int) (
+                value * getResources()
+                        .getDisplayMetrics().density
+        );
     }
 
     @Override
     protected void onActivityResult(
-            int requestCode, int resultCode,
+            int requestCode,
+            int resultCode,
             android.content.Intent data) {
 
         super.onActivityResult(requestCode, resultCode, data);
-        backupHelper.onActivityResult(requestCode, resultCode, data);
+
+        backupHelper.onActivityResult(
+                requestCode, resultCode, data
+        );
     }
 
     @Override
     public void onBackPressed() {
-        showDashboard();
+
+        if (pinManager != null && pinManager.isLockEnabled()) {
+            finish();
+        } else {
+            showDashboard();
+        }
     }
 }
