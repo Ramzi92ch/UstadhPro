@@ -1,6 +1,6 @@
-
 package com.ustadhpro.app;
 
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.Context;
@@ -12,13 +12,13 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
-import android.util.Base64;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.*;
 
-import java.nio.charset.StandardCharsets;
+import androidx.fragment.app.FragmentActivity;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -27,7 +27,7 @@ public class IndividualManager {
 
     private final Context context;
     private final DatabaseHelper helper;
-    private final PinManager pin;
+    private final AppLockManager appLock;
     private final long schoolId;
     private final String schoolName;
 
@@ -59,12 +59,16 @@ public class IndividualManager {
     public IndividualManager(Context c, long id, String name) {
         context = c;
         helper = new DatabaseHelper(c);
-        pin = new PinManager(c);
         schoolId = id;
         schoolName = name == null ? "" : name;
+
+        if (c instanceof FragmentActivity) {
+            appLock = new AppLockManager((Activity) c);
+        } else {
+            appLock = null;
+        }
     }
 
-    // أدوات الواجهة
     private int dp(float n) {
         return (int) (n * context.getResources()
                 .getDisplayMetrics().density);
@@ -195,7 +199,30 @@ public class IndividualManager {
         }
     }
 
+    // التحقق بالبصمة وكلمة المرور العربية
+
+    private void verifyIdentity(Runnable action) {
+
+        if (appLock == null) {
+            toast("تعذر تشغيل نظام الحماية");
+            return;
+        }
+
+        if (!appLock.hasPassword()) {
+            new AlertDialog.Builder(context)
+                    .setTitle("الحماية")
+                    .setMessage(
+                            "يجب إعداد كلمة المرور السرية من إعدادات الحماية أولاً.")
+                    .setPositiveButton("حسناً", null)
+                    .show();
+            return;
+        }
+
+        appLock.showBiometricPrompt(action);
+    }
+
     // نظام التنقل بين الصفحات
+
     private void page(String title, View content, Runnable back) {
 
         LinearLayout root = vertical();
@@ -206,10 +233,6 @@ public class IndividualManager {
         root.addView(content);
 
         currentBack = back;
-
-        if (back != null) {
-            addButton(root, "↩ عودة", back);
-        }
 
         if (mainDialog == null || !mainDialog.isShowing()) {
 
@@ -257,36 +280,8 @@ public class IndividualManager {
         }
     }
 
-    // الحماية
-    private void verifyPin(Runnable action) {
-
-        if (!pin.hasPin()) {
-            new AlertDialog.Builder(context)
-                    .setTitle("الحماية")
-                    .setMessage("يجب ضبط رمز PIN من قسم الحماية أولاً.")
-                    .setPositiveButton("حسناً", null)
-                    .show();
-            return;
-        }
-
-        EditText e = edit("أدخل رمز PIN", "",
-                InputType.TYPE_CLASS_NUMBER |
-                        InputType.TYPE_NUMBER_VARIATION_PASSWORD);
-
-        new AlertDialog.Builder(context)
-                .setTitle("التحقق من الهوية")
-                .setView(e)
-                .setNegativeButton("إلغاء", null)
-                .setPositiveButton("تحقق", (d, w) -> {
-                    if (pin.verifyPin(e.getText().toString().trim())) {
-                        action.run();
-                    } else {
-                        toast("رمز PIN غير صحيح");
-                    }
-                }).show();
-    }
-
     // القائمة الرئيسية
+
     public void showMenu() {
         if (!validSchool()) return;
 
@@ -304,99 +299,95 @@ public class IndividualManager {
         page("إدارة الحصص الفردية", l, null);
     }
 
-    // =========================================
-// فتح تلميذ من نتائج البحث الشامل
-// =========================================
+    // فتح تلميذ من نتائج البحث
 
-public void openSearchStudent(long id, String name) {
+    public void openSearchStudent(long id, String name) {
 
-    if (!validSchool()) return;
+        if (!validSchool()) return;
 
-    if (id <= 0) {
-        toast("معرّف التلميذ غير صحيح");
-        return;
-    }
-
-    Cursor c = null;
-
-    try {
-        c = db().rawQuery(
-                "SELECT id, name FROM students " +
-                "WHERE id=? AND school_id=?",
-                new String[]{
-                        String.valueOf(id),
-                        String.valueOf(schoolId)
-                }
-        );
-
-        if (!c.moveToFirst()) {
-            toast("التلميذ غير موجود في هذه المؤسسة");
+        if (id <= 0) {
+            toast("معرّف التلميذ غير صحيح");
             return;
         }
 
-        studentId = c.getLong(0);
-        studentName = safe(c.getString(1));
+        Cursor c = null;
 
-    } finally {
-        if (c != null) c.close();
+        try {
+            c = db().rawQuery(
+                    "SELECT id, name FROM students " +
+                            "WHERE id=? AND school_id=?",
+                    new String[]{
+                            String.valueOf(id),
+                            String.valueOf(schoolId)
+                    }
+            );
+
+            if (!c.moveToFirst()) {
+                toast("التلميذ غير موجود في هذه المؤسسة");
+                return;
+            }
+
+            studentId = c.getLong(0);
+            studentName = safe(c.getString(1));
+
+        } finally {
+            if (c != null) c.close();
+        }
+
+        showStudentSessions();
     }
 
-    showStudentSessions();
-}
+    // فتح حصة من نتائج البحث
 
+    public void openSearchSession(
+            long studentIdValue,
+            String studentNameValue,
+            long sessionId
+    ) {
 
-// =========================================
-// فتح حصة فردية من نتائج البحث الشامل
-// =========================================
+        if (!validSchool()) return;
 
-public void openSearchSession(
-        long studentIdValue,
-        String studentNameValue,
-        long sessionId
-) {
-
-    if (!validSchool()) return;
-
-    if (studentIdValue <= 0 || sessionId <= 0) {
-        toast("بيانات الحصة غير صحيحة");
-        return;
-    }
-
-    studentId = studentIdValue;
-    studentName = safe(studentNameValue);
-
-    Cursor c = null;
-
-    try {
-        c = db().rawQuery(
-                "SELECT st.name " +
-                "FROM individual_sessions ins " +
-                "JOIN students st ON st.id=ins.student_id " +
-                "WHERE ins.id=? " +
-                "AND ins.student_id=? " +
-                "AND st.school_id=?",
-                new String[]{
-                        String.valueOf(sessionId),
-                        String.valueOf(studentId),
-                        String.valueOf(schoolId)
-                }
-        );
-
-        if (!c.moveToFirst()) {
-            toast("الحصة غير موجودة في هذه المؤسسة");
+        if (studentIdValue <= 0 || sessionId <= 0) {
+            toast("بيانات الحصة غير صحيحة");
             return;
         }
 
-        studentName = safe(c.getString(0));
+        studentId = studentIdValue;
+        studentName = safe(studentNameValue);
 
-    } finally {
-        if (c != null) c.close();
+        Cursor c = null;
+
+        try {
+            c = db().rawQuery(
+                    "SELECT st.name " +
+                            "FROM individual_sessions ins " +
+                            "JOIN students st ON st.id=ins.student_id " +
+                            "WHERE ins.id=? " +
+                            "AND ins.student_id=? " +
+                            "AND st.school_id=?",
+                    new String[]{
+                            String.valueOf(sessionId),
+                            String.valueOf(studentId),
+                            String.valueOf(schoolId)
+                    }
+            );
+
+            if (!c.moveToFirst()) {
+                toast("الحصة غير موجودة في هذه المؤسسة");
+                return;
+            }
+
+            studentName = safe(c.getString(0));
+
+        } finally {
+            if (c != null) c.close();
+        }
+
+        showSessionDetails(sessionId);
     }
 
-    showSessionDetails(sessionId);
-}
-    
     // إضافة تلميذ
+
     private void addStudent() {
 
         EditText name = edit(
@@ -447,6 +438,7 @@ public void openSearchSession(
     }
 
     // قائمة التلاميذ والبحث
+
     private void showStudents() {
 
         LinearLayout l = vertical();
@@ -564,8 +556,10 @@ public void openSearchSession(
 
         page("قائمة التلاميذ", l, this::showMenu);
     }
-
+        // =========================================
     // إعدادات التلميذ
+    // =========================================
+
     private void showStudentSettings() {
 
         LinearLayout l = vertical();
@@ -573,19 +567,19 @@ public void openSearchSession(
         l.addView(text(studentName, 19, NAVY, true));
 
         addButton(l, "✏️ تعديل الاسم واللقب",
-                () -> verifyPin(this::editStudentName));
+                () -> verifyIdentity(this::editStudentName));
 
         addButton(l, "✏️ تعديل المستوى الدراسي",
-                () -> verifyPin(() ->
+                () -> verifyIdentity(() ->
                         editStudentField("level", "تعديل المستوى")));
 
         addButton(l, "✏️ تعديل رقم الهاتف",
-                () -> verifyPin(() ->
+                () -> verifyIdentity(() ->
                         editStudentField(
                                 "guardian_phone", "تعديل رقم الهاتف")));
 
         addButton(l, "🗑️ حذف التلميذ",
-                () -> verifyPin(this::confirmDeleteStudent));
+                () -> verifyIdentity(this::confirmDeleteStudent));
 
         page("إعدادات التلميذ", l, this::showStudents);
     }
@@ -732,7 +726,6 @@ public void openSearchSession(
                 }).show();
     }
 
-  
     // =========================================
     // قائمة حصص التلميذ
     // =========================================
@@ -961,6 +954,23 @@ public void openSearchSession(
 
                 }).show();
     }
+                        if (result != -1) {
+                        database.setTransactionSuccessful();
+                    }
+
+                } finally {
+                    database.endTransaction();
+                }
+
+                if (result != -1) {
+                    toast("تمت إضافة الحصة رقم " + number);
+                    showStudentSessions();
+                } else {
+                    toast("تعذرت إضافة الحصة");
+                }
+
+            }).show();
+    }
 
     private boolean validTime(String time) {
         if (time == null || time.trim().isEmpty()) return true;
@@ -968,9 +978,7 @@ public void openSearchSession(
         return time.matches("^([01]\\d|2[0-3]):[0-5]\\d$");
     }
 
-    // =========================================
     // تفاصيل الحصة وزر الدفع
-    // =========================================
 
     private void showSessionDetails(long id) {
 
@@ -990,13 +998,13 @@ public void openSearchSession(
 
         String details =
                 "رقم الحصة: " + number +
-                "\nالتاريخ: " + date +
-                "\nوقت البداية: " + (start.isEmpty() ? "غير محدد" : start) +
-                "\nوقت النهاية: " + (end.isEmpty() ? "غير محدد" : end) +
-                "\nالموضوع: " + data[0] +
-                "\nالمبلغ: " + money(value) +
-                "\nالملاحظات: " + data[1] +
-                "\nحالة الدفع: " + (paid ? "تم الدفع" : "لم يتم الدفع");
+                        "\nالتاريخ: " + date +
+                        "\nوقت البداية: " + (start.isEmpty() ? "غير محدد" : start) +
+                        "\nوقت النهاية: " + (end.isEmpty() ? "غير محدد" : end) +
+                        "\nالموضوع: " + data[0] +
+                        "\nالمبلغ: " + money(value) +
+                        "\nالملاحظات: " + data[1] +
+                        "\nحالة الدفع: " + (paid ? "تم الدفع" : "لم يتم الدفع");
 
         AlertDialog detailsDialog = new AlertDialog.Builder(context)
                 .setTitle("تفاصيل الحصة " + number)
@@ -1018,9 +1026,7 @@ public void openSearchSession(
         }
     }
 
-    // =========================================
-    // خيارات الحصة من المسنن
-    // =========================================
+    // خيارات الحصة
 
     private void showSessionOptions(long id) {
 
@@ -1032,17 +1038,15 @@ public void openSearchSession(
                 }, (d, which) -> {
 
                     if (which == 0) {
-                        verifyPin(() -> editSession(id));
+                        verifyIdentity(() -> editSession(id));
                     } else {
-                        verifyPin(() -> confirmDeleteSession(id));
+                        verifyIdentity(() -> confirmDeleteSession(id));
                     }
 
                 }).show();
     }
 
-    // =========================================
     // قراءة بيانات الحصة
-    // =========================================
 
     private Cursor sessionCursor(long id) {
 
@@ -1069,9 +1073,7 @@ public void openSearchSession(
         return c;
     }
 
-    // =========================================
     // تفعيل وإلغاء الدفع
-    // =========================================
 
     private void setPaid(long id, boolean paid) {
 
@@ -1107,9 +1109,7 @@ public void openSearchSession(
         showStudentSessions();
     }
 
-    // =========================================
     // تعديل الحصة
-    // =========================================
 
     private void editSession(long id) {
 
@@ -1189,7 +1189,6 @@ public void openSearchSession(
                     v.put("amount",
                             amount(value.getText().toString()));
 
-                    // الحفاظ على حالة الدفع الحالية
                     v.put("notes", pack(
                             topic.getText().toString().trim(),
                             notes.getText().toString().trim(),
@@ -1215,9 +1214,7 @@ public void openSearchSession(
                 }).show();
     }
 
-    // =========================================
     // حذف الحصة
-    // =========================================
 
     private void confirmDeleteSession(long id) {
 
@@ -1239,16 +1236,14 @@ public void openSearchSession(
 
                     toast(r > 0
                             ? "تم حذف الحصة"
-                            : "تعذر حذف الحصة");
+                            : "تعذر الحذف");
 
                     showStudentSessions();
 
                 }).show();
     }
 
-    // =========================================
     // الحوصلة العامة
-    // =========================================
 
     private void showSummary() {
 
@@ -1288,9 +1283,7 @@ public void openSearchSession(
         page("حوصلة الحصص الفردية", l, this::showMenu);
     }
 
-    // =========================================
     // تحديد الفترة الزمنية
-    // =========================================
 
     private void showPeriodSummary() {
 
@@ -1374,60 +1367,59 @@ public void openSearchSession(
 
         page("نتيجة الحوصلة", l, this::showSummary);
     }
+
     // حفظ موضوع الحصة والملاحظات وحالة الدفع
-private String pack(String topic, String notes, boolean paid) {
-    try {
-        String data = (topic == null ? "" : topic)
-                + "\n" + (notes == null ? "" : notes)
-                + "\n" + (paid ? "1" : "0");
 
-        return "[[USTADHPRO_SESSION_V1]]"
-                + android.util.Base64.encodeToString(
-                data.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                android.util.Base64.NO_WRAP);
+    private String pack(String topic, String notes, boolean paid) {
+        try {
+            String data = (topic == null ? "" : topic)
+                    + "\n" + (notes == null ? "" : notes)
+                    + "\n" + (paid ? "1" : "0");
 
-    } catch (Exception e) {
-        return (notes == null ? "" : notes);
+            return MARK
+                    + android.util.Base64.encodeToString(
+                    data.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                    android.util.Base64.NO_WRAP);
+
+        } catch (Exception e) {
+            return (notes == null ? "" : notes);
+        }
     }
-}
 
-// قراءة بيانات الحصة
-private String[] unpack(String value) {
-    String[] result = {"", "", "0"};
+    // قراءة بيانات الحصة
 
-    if (value == null || value.isEmpty()) {
+    private String[] unpack(String value) {
+        String[] result = {"", "", "0"};
+
+        if (value == null || value.isEmpty()) {
+            return result;
+        }
+
+        if (!value.startsWith(MARK)) {
+            result[1] = value;
+            return result;
+        }
+
+        try {
+            String encoded = value.substring(MARK.length());
+
+            String data = new String(
+                    android.util.Base64.decode(
+                            encoded,
+                            android.util.Base64.DEFAULT),
+                    java.nio.charset.StandardCharsets.UTF_8
+            );
+
+            String[] parts = data.split("\n", -1);
+
+            if (parts.length > 0) result[0] = parts[0];
+            if (parts.length > 1) result[1] = parts[1];
+            if (parts.length > 2) result[2] = parts[2];
+
+        } catch (Exception e) {
+            result[1] = value;
+        }
+
         return result;
     }
-
-    String marker = "[[USTADHPRO_SESSION_V1]]";
-
-    if (!value.startsWith(marker)) {
-        result[1] = value;
-        return result;
-    }
-
-    try {
-        String encoded = value.substring(marker.length());
-
-        String data = new String(
-                android.util.Base64.decode(
-                        encoded,
-                        android.util.Base64.DEFAULT),
-                java.nio.charset.StandardCharsets.UTF_8
-        );
-
-        String[] parts = data.split("\n", -1);
-
-        if (parts.length > 0) result[0] = parts[0];
-        if (parts.length > 1) result[1] = parts[1];
-        if (parts.length > 2) result[2] = parts[2];
-
-    } catch (Exception e) {
-        result[1] = value;
-    }
-
-    return result;
 }
-}
-
-    
