@@ -37,16 +37,19 @@ public class ExportHelper {
 
     private final int W = 595;
     private final int H = 842;
-    private final int M = 28;
-    private final int CW = 539;
+    private final int M = 43;
+    private final int CW = 509;
     private final int BOTTOM = 805;
 
+    // من اليمين إلى اليسار:
+    // المستوى، الفوج، الحصص، الحضور، سعر الحصة، الإجمالي
     private final int[] GROUP_WIDTHS = {
-            70, 120, 48, 55, 105, 141
+            75, 105, 65, 65, 85, 114
     };
 
+    // التلميذ، عدد الحصص، الإجمالي
     private final int[] INDIVIDUAL_WIDTHS = {
-            270, 110, 159
+            280, 105, 124
     };
 
     private final SimpleDateFormat dateFormat =
@@ -419,15 +422,11 @@ public class ExportHelper {
         y = Math.max(top, 190);
         contentScale = scale;
 
-        // تثبيت بداية المحتوى مع تصغيره حول منتصف الصفحة
         float originY = y;
 
+        // تصغير رأسي فقط، دون ضغط عرض الجداول
         canvas.save();
-        canvas.translate(
-                W / 2f * (1f - scale),
-                originY * (1f - scale)
-        );
-        canvas.scale(scale, scale);
+        canvas.scale(1f, scale, 0f, originY);
 
         drawText(
                 "المؤسسة: " + currentSchool.name,
@@ -472,15 +471,15 @@ public class ExportHelper {
             String value = i < values.length ? values[i] : "";
 
             int h = textHeight(
-                    value, widths[i] - 10, size, headerRow
+                    value, widths[i] - 12, size, headerRow
             );
 
             max = Math.max(max, h);
         }
 
         return Math.max(
-                headerRow ? 38 : 36,
-                max + 14
+                headerRow ? 44 : 42,
+                max + 18
         );
     }
 
@@ -496,7 +495,7 @@ public class ExportHelper {
         );
 
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-        line.setColor(Color.rgb(232, 236, 243));
+        line.setColor(Color.rgb(225, 231, 240));
         line.setStrokeWidth(0.8f);
 
         canvas.drawLine(
@@ -504,8 +503,9 @@ public class ExportHelper {
         );
 
         int size = headerCell ? 16 : 17;
+
         int textH = textHeight(
-                value, width - 10, size, headerCell
+                value, width - 12, size, headerCell
         );
 
         float textTop = top + Math.max(
@@ -513,7 +513,7 @@ public class ExportHelper {
         );
 
         drawText(
-                value, x + 5, textTop, width - 10,
+                value, x + 6, textTop, width - 12,
                 size,
                 headerCell ? NAVY : INK,
                 headerCell,
@@ -713,7 +713,7 @@ public class ExportHelper {
 
         float start = reportStartY();
 
-        // بيانات المؤسسة والفترة
+        // عنوان المؤسسة والفترة
         float required = 74;
 
         required += 48;
@@ -735,7 +735,7 @@ public class ExportHelper {
                 individuals
         );
 
-        // عنوان الحصيلة + البطاقتان + بطاقة المجموع
+        // عنوان المالية والبطاقتان وبطاقة المجموع
         required += 48 + 94 + 78;
 
         float available = BOTTOM - start;
@@ -980,5 +980,3 @@ public class ExportHelper {
                 Toast.LENGTH_LONG).show();
     }
 }
-
-               
