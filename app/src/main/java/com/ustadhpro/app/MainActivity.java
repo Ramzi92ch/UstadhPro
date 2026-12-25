@@ -102,7 +102,7 @@ public class MainActivity extends AppCompatActivity {
                 this::showReports,
                 this::showExportOptions,
                 this::showBackupOptions,
-                this::showSettings
+                this::showSecurity
         );
 
         getWindow().setStatusBarColor(navy);
