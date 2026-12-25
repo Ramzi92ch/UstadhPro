@@ -6,8 +6,10 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -85,7 +87,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void enterApplication() {
-        if (pinManager.hasPin()) {
+        if (pinManager.isLockEnabled()) {
             lockManager.showUnlockDialog(this::showDashboard);
         } else {
             showDashboard();
@@ -97,7 +99,7 @@ public class MainActivity extends AppCompatActivity {
                 this,
                 () -> new SchoolManager(this).showSchools(),
                 this::showSearch,
-                () -> new ReportsHelper(this).showReports(),
+                this::showReports,
                 this::showExportOptions,
                 this::showBackupOptions,
                 this::showSettings
@@ -120,6 +122,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void showSearch() {
         new SearchManager(this).showSearch();
+    }
+
+    private void showReports() {
+        new ReportsHelper(this).showReports();
     }
 
     private void showExportOptions() {
@@ -186,23 +192,27 @@ public class MainActivity extends AppCompatActivity {
         addSpace(layout, 8);
 
         layout.addView(text(
-                "إدارة إعدادات التطبيق وحمايته",
+                "إدارة إعدادات التطبيق ووظائفه",
                 13, Color.GRAY, false
         ));
 
         addSpace(layout, 25);
 
-        addSettingCard(layout, "الحماية وقفل PIN",
-                "إعداد وتغيير رمز الدخول", "🔒", blue,
-                this::showSecurity);
+        addSettingCard(layout, "التقارير",
+                "عرض التقارير والحصائل", "📊", blue,
+                this::showReports);
+
+        addSettingCard(layout, "تصدير ملفات PDF",
+                "إنشاء التقارير وحفظها في الهاتف", "📄", purple,
+                this::showExportOptions);
 
         addSettingCard(layout, "النسخ الاحتياطي",
                 "حفظ البيانات واسترجاعها", "💾", green,
                 this::showBackupOptions);
 
-        addSettingCard(layout, "تصدير ملفات PDF",
-                "إنشاء تقارير PDF وحفظها في الهاتف", "📄", purple,
-                this::showExportOptions);
+        addSettingCard(layout, "الحماية وقفل PIN",
+                "إنشاء وتغيير رمز الدخول وإدارة القفل", "🔒", navy,
+                this::showSecurity);
 
         addSpace(layout, 20);
 
@@ -237,11 +247,113 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showSecurity() {
-        if (pinManager.hasPin()) {
-            lockManager.showChangePinDialog();
-        } else {
-            lockManager.showCreatePinDialog(this::showDashboard);
+
+        if (!pinManager.hasPin()) {
+            lockManager.showCreatePinDialog(this::showSecurity);
+            return;
         }
+
+        boolean enabled = pinManager.isLockEnabled();
+
+        String[] options;
+
+        if (enabled) {
+            options = new String[]{
+                    "تغيير رمز PIN",
+                    "تعطيل قفل التطبيق"
+            };
+        } else {
+            options = new String[]{
+                    "تغيير رمز PIN",
+                    "تفعيل قفل التطبيق"
+            };
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("الحماية وقفل PIN")
+                .setItems(options, (dialog, which) -> {
+
+                    if (which == 0) {
+                        lockManager.showChangePinDialog();
+                    } else {
+                        if (enabled) {
+                            confirmDisableSecurity();
+                        } else {
+                            enableSecurity();
+                        }
+                    }
+
+                })
+                .setNegativeButton("رجوع", null)
+                .show();
+    }
+
+    private void enableSecurity() {
+
+        if (pinManager.setLockEnabled(true)) {
+            Toast.makeText(
+                    this,
+                    "تم تفعيل قفل التطبيق بنجاح",
+                    Toast.LENGTH_SHORT
+            ).show();
+        } else {
+            Toast.makeText(
+                    this,
+                    "تعذر تفعيل الحماية",
+                    Toast.LENGTH_SHORT
+            ).show();
+        }
+    }
+
+    private void confirmDisableSecurity() {
+
+        EditText pin = new EditText(this);
+        pin.setHint("أدخل رمز PIN الحالي");
+        pin.setInputType(
+                InputType.TYPE_CLASS_NUMBER |
+                InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        );
+
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(20), dp(10), dp(20), dp(5));
+        box.addView(pin);
+
+        new AlertDialog.Builder(this)
+                .setTitle("تعطيل قفل التطبيق")
+                .setMessage(
+                        "أدخل رمز PIN الحالي للتأكيد. سيبقى الرمز محفوظاً ويمكنك إعادة تفعيل القفل لاحقاً."
+                )
+                .setView(box)
+                .setPositiveButton("تعطيل", (dialog, which) -> {
+
+                    String enteredPin =
+                            pin.getText().toString().trim();
+
+                    if (!pinManager.verifyPin(enteredPin)) {
+                        Toast.makeText(
+                                this,
+                                "رمز PIN غير صحيح",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                        return;
+                    }
+
+                    if (pinManager.setLockEnabled(false)) {
+                        Toast.makeText(
+                                this,
+                                "تم تعطيل قفل التطبيق مع الاحتفاظ بالرمز",
+                                Toast.LENGTH_LONG
+                        ).show();
+                    } else {
+                        Toast.makeText(
+                                this,
+                                "تعذر تعطيل القفل",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private TextView text(
