@@ -1462,7 +1462,6 @@ public class SchoolManager {
     // =========================================================
     // حذف الفوج
     // =========================================================
-
     private void confirmDeleteGroup(
             long schoolId,
             String schoolName,
@@ -1472,7 +1471,7 @@ public class SchoolManager {
     ) {
         new AlertDialog.Builder(activity)
                 .setTitle("حذف الفوج")
-           setMessage(
+                .setMessage(
                         "هل تريد حذف الفوج «" + groupName + "»؟\n\n" +
                         "سيتم حذف حصص الفوج ومدفوعاته والتلاميذ " +
                         "المرتبطين به من جدول الربط.\n\n" +
@@ -1504,6 +1503,7 @@ public class SchoolManager {
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
+    
         // =========================================================
     // واجهات البحث داخل المؤسسة
     // =========================================================
