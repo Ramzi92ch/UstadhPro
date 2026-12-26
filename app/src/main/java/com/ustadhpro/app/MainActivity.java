@@ -31,6 +31,8 @@ public class MainActivity extends AppCompatActivity {
     private BackupHelper backupHelper;
     private ExportHelper exportHelper;
 
+    private boolean biometricPromptStarted = false;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -51,6 +53,8 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void showWelcome() {
+
+        biometricPromptStarted = false;
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -77,8 +81,6 @@ public class MainActivity extends AppCompatActivity {
         fingerprintArea.setPadding(
                 dp(25), dp(15), dp(25), dp(15)
         );
-        fingerprintArea.setClickable(true);
-        fingerprintArea.setFocusable(true);
 
         TextView fingerprint = text("◎", 78, gold, true);
         fingerprint.setGravity(Gravity.CENTER);
@@ -92,8 +94,10 @@ public class MainActivity extends AppCompatActivity {
         addSpace(fingerprintArea, 8);
         fingerprintArea.addView(fingerprintLabel);
 
+        fingerprintArea.setClickable(true);
+        fingerprintArea.setFocusable(true);
         fingerprintArea.setOnClickListener(
-                v -> authenticateWithBiometric()
+                v -> startBiometricAuthentication()
         );
 
         layout.addView(fingerprintArea);
@@ -105,6 +109,23 @@ public class MainActivity extends AppCompatActivity {
                 10, gold, true, 0);
 
         setContentView(layout);
+
+        layout.post(this::startBiometricAuthentication);
+    }
+
+    private void startBiometricAuthentication() {
+
+        if (biometricPromptStarted) {
+            return;
+        }
+
+        if (!pinManager.hasPin() || !pinManager.isLockEnabled()) {
+            return;
+        }
+
+        biometricPromptStarted = true;
+
+        authenticateWithBiometric();
     }
 
     private void authenticateWithBiometric() {
