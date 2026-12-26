@@ -13,8 +13,10 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.NumberPicker;
 import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
@@ -30,6 +32,7 @@ public class AgendaManager {
 
     private final android.content.Context context;
     private final DatabaseHelper helper;
+    private final AgendaNotificationScheduler scheduler;
 
     private final int navy = Color.rgb(16, 27, 53);
     private final int blue = Color.rgb(50, 108, 229);
@@ -39,6 +42,7 @@ public class AgendaManager {
     private final int muted = Color.rgb(137, 147, 165);
     private final int green = Color.rgb(39, 155, 131);
     private final int red = Color.rgb(211, 106, 106);
+    private final int gold = Color.rgb(217, 185, 120);
 
     private AlertDialog mainDialog;
     private LinearLayout taskContainer;
@@ -49,6 +53,7 @@ public class AgendaManager {
     public AgendaManager(android.content.Context context) {
         this.context = context;
         helper = new DatabaseHelper(context);
+        scheduler = new AgendaNotificationScheduler(context);
     }
 
     // الشاشة الرئيسية
@@ -67,11 +72,20 @@ public class AgendaManager {
         TextView title = text("الأجندة اليومية", 21, navy, true);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
 
+        TextView settings = button("إعدادات التذكير", gold, navy);
+        settings.setTextSize(11);
+        settings.setOnClickListener(v -> showReminderSettings());
+        header.addView(settings);
+
         TextView close = button("إغلاق", navy, white);
         close.setOnClickListener(v -> {
             if (mainDialog != null) mainDialog.dismiss();
         });
-        header.addView(close);
+
+        LinearLayout.LayoutParams closeParams =
+                new LinearLayout.LayoutParams(-2, -2);
+        closeParams.setMargins(dp(6), 0, 0, 0);
+        header.addView(close, closeParams);
 
         root.addView(header);
 
@@ -170,9 +184,208 @@ public class AgendaManager {
 
         view.setOnClickListener(v -> {
             currentFilter = filter;
-            mainDialog.dismiss();
+            if (mainDialog != null) mainDialog.dismiss();
             showTasks();
         });
+    }
+
+    // إعدادات التذكير
+
+    private void showReminderSettings() {
+
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(15), dp(20), dp(10));
+        content.setBackgroundColor(white);
+
+        TextView heading = text(
+                "إعدادات التذكير",
+                19, navy, true
+        );
+        heading.setGravity(Gravity.CENTER);
+        content.addView(heading);
+
+        addSpace(content, 8);
+
+        TextView description = text(
+                "تحكم في مواعيد التنبيهات الخاصة بمهامك",
+                12, muted, false
+        );
+        content.addView(description);
+
+        addSpace(content, 15);
+
+        CheckBox morningCheck = new CheckBox(context);
+        morningCheck.setText("تذكير الصباح بمهام اليوم");
+        morningCheck.setTextColor(navy);
+        morningCheck.setTextSize(14);
+        morningCheck.setButtonTintList(
+                android.content.res.ColorStateList.valueOf(blue)
+        );
+        morningCheck.setChecked(scheduler.isMorningEnabled());
+        content.addView(morningCheck);
+
+        TextView morningTime = button(
+                formatTime(
+                        scheduler.getMorningHour(),
+                        scheduler.getMorningMinute()
+                ),
+                background, navy
+        );
+        content.addView(morningTime);
+
+        addSpace(content, 12);
+
+        CheckBox eveningCheck = new CheckBox(context);
+        eveningCheck.setText("تذكير المساء بمهام اليوم التالي");
+        eveningCheck.setTextColor(navy);
+        eveningCheck.setTextSize(14);
+        eveningCheck.setButtonTintList(
+                android.content.res.ColorStateList.valueOf(blue)
+        );
+        eveningCheck.setChecked(scheduler.isEveningEnabled());
+        content.addView(eveningCheck);
+
+        TextView eveningTime = button(
+                formatTime(
+                        scheduler.getEveningHour(),
+                        scheduler.getEveningMinute()
+                ),
+                background, navy
+        );
+        content.addView(eveningTime);
+
+        addSpace(content, 15);
+
+        content.addView(label("التنبيه قبل بداية المهمة"));
+
+        NumberPicker leadPicker = new NumberPicker(context);
+        leadPicker.setMinValue(0);
+        leadPicker.setMaxValue(1440);
+        leadPicker.setValue(scheduler.getLeadMinutes());
+        leadPicker.setWrapSelectorWheel(false);
+        leadPicker.setDescendantFocusability(
+                NumberPicker.FOCUS_BLOCK_DESCENDANTS
+        );
+
+        LinearLayout pickerContainer = new LinearLayout(context);
+        pickerContainer.setGravity(Gravity.CENTER);
+        pickerContainer.addView(leadPicker);
+        content.addView(pickerContainer);
+
+        TextView leadDescription = text(
+                "بالدقائق — اختر 0 لتعطيل التنبيه قبل المهمة",
+                11, muted, false
+        );
+        leadDescription.setGravity(Gravity.CENTER);
+        content.addView(leadDescription);
+
+        morningTime.setOnClickListener(v -> showSettingsTimePicker(
+                morningTime,
+                scheduler.getMorningHour(),
+                scheduler.getMorningMinute()
+        ));
+
+        eveningTime.setOnClickListener(v -> showSettingsTimePicker(
+                eveningTime,
+                scheduler.getEveningHour(),
+                scheduler.getEveningMinute()
+        ));
+
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setView(content)
+                .setPositiveButton("حفظ الإعدادات", null)
+                .setNegativeButton("إلغاء", null)
+                .create();
+
+        dialog.setOnShowListener(d -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                    .setOnClickListener(v -> {
+
+                        int[] morning = parseClock(
+                                morningTime.getText().toString()
+                        );
+
+                        int[] evening = parseClock(
+                                eveningTime.getText().toString()
+                        );
+
+                        if (morning == null || evening == null) {
+                            Toast.makeText(
+                                    context,
+                                    "تحقق من أوقات التذكير",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+                            return;
+                        }
+
+                        scheduler.saveReminderSettings(
+                                morningCheck.isChecked(),
+                                morning[0],
+                                morning[1],
+                                eveningCheck.isChecked(),
+                                evening[0],
+                                evening[1],
+                                leadPicker.getValue()
+                        );
+
+                        dialog.dismiss();
+
+                        Toast.makeText(
+                                context,
+                                "تم حفظ إعدادات التذكير",
+                                Toast.LENGTH_SHORT
+                        ).show();
+                    });
+        });
+
+        dialog.show();
+    }
+
+    private void showSettingsTimePicker(
+            TextView target,
+            int hour,
+            int minute) {
+
+        new TimePickerDialog(
+                context,
+                (view, selectedHour, selectedMinute) ->
+                        target.setText(formatTime(
+                                selectedHour,
+                                selectedMinute
+                        )),
+                hour,
+                minute,
+                true
+        ).show();
+    }
+
+    private String formatTime(int hour, int minute) {
+        return String.format(
+                Locale.US, "%02d:%02d", hour, minute
+        );
+    }
+
+    private int[] parseClock(String value) {
+        if (value == null || !value.matches("\\d{2}:\\d{2}")) {
+            return null;
+        }
+
+        try {
+            String[] parts = value.split(":");
+            int hour = Integer.parseInt(parts[0]);
+            int minute = Integer.parseInt(parts[1]);
+
+            if (hour < 0 || hour > 23 ||
+                    minute < 0 || minute > 59) {
+                return null;
+            }
+
+            return new int[]{hour, minute};
+
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // عرض المهام
@@ -372,7 +585,7 @@ public class AgendaManager {
 
         card.addView(actions);
     }
-
+    
     // إضافة وتعديل المهمة
 
     private void showTaskForm(Long taskId) {
@@ -415,6 +628,10 @@ public class AgendaManager {
         form.setOrientation(LinearLayout.VERTICAL);
         form.setPadding(dp(18), dp(12), dp(18), dp(8));
         form.setBackgroundColor(white);
+
+        ScrollView formScroll = new ScrollView(context);
+        formScroll.setFillViewport(false);
+        formScroll.addView(form);
 
         TextView heading = text(
                 taskId == null ? "إضافة مهمة جديدة" : "تعديل المهمة",
@@ -504,7 +721,10 @@ public class AgendaManager {
 
         dateInput.setOnClickListener(v -> {
 
-            Calendar calendar = parseDate(initialDate);
+            Calendar calendar = parseDate(
+                    String.valueOf(dateInput.getTag() == null
+                            ? initialDate : dateInput.getTag())
+            );
 
             DatePickerDialog picker = new DatePickerDialog(
                     context,
@@ -533,7 +753,7 @@ public class AgendaManager {
         );
 
         AlertDialog formDialog = new AlertDialog.Builder(context)
-                .setView(form)
+                .setView(formScroll)
                 .setPositiveButton("حفظ", null)
                 .setNegativeButton("إلغاء", null)
                 .create();
@@ -548,11 +768,13 @@ public class AgendaManager {
 
                         String date = String.valueOf(dateInput.getTag());
 
-                        String start = startInput.getText()
-                                .toString().trim();
+                        String start = optionalTimeValue(
+                                startInput.getText().toString()
+                        );
 
-                        String end = endInput.getText()
-                                .toString().trim();
+                        String end = optionalTimeValue(
+                                endInput.getText().toString()
+                        );
 
                         String notes = notesInput.getText()
                                 .toString().trim();
@@ -607,9 +829,13 @@ public class AgendaManager {
                         SQLiteDatabase db =
                                 helper.getWritableDatabase();
 
+                        long savedId;
+
                         if (taskId == null) {
                             values.put("is_completed", 0);
-                            db.insert("agenda_tasks", null, values);
+                            savedId = db.insert(
+                                    "agenda_tasks", null, values
+                            );
                         } else {
                             db.update(
                                     "agenda_tasks",
@@ -617,15 +843,50 @@ public class AgendaManager {
                                     "id=?",
                                     new String[]{String.valueOf(taskId)}
                             );
+                            savedId = taskId;
+                        }
+
+                        if (savedId != -1) {
+                            scheduleTaskReminder(
+                                    savedId, title, date, start
+                            );
                         }
 
                         formDialog.dismiss();
-                        mainDialog.dismiss();
+
+                        if (mainDialog != null) {
+                            mainDialog.dismiss();
+                        }
+
                         showTasks();
                     });
         });
 
         formDialog.show();
+    }
+
+    private String optionalTimeValue(String value) {
+        if (value == null) return "";
+        String result = value.trim();
+
+        if (result.isEmpty() || "اختياري".equals(result)) {
+            return "";
+        }
+
+        return result;
+    }
+
+    private void scheduleTaskReminder(
+            long id,
+            String title,
+            String date,
+            String start) {
+
+        scheduler.cancelTask(id);
+
+        if (notEmpty(start)) {
+            scheduler.scheduleTask(id, title, date, start);
+        }
     }
 
     // اختيار الوقت
@@ -649,11 +910,12 @@ public class AgendaManager {
 
         new TimePickerDialog(
                 context,
-                (view, selectedHour, selectedMinute) ->
-                        target.setText(String.format(
-                                Locale.US, "%02d:%02d",
-                                selectedHour, selectedMinute
-                        )),
+                (view, selectedHour, selectedMinute) -> {
+                    target.setText(String.format(
+                            Locale.US, "%02d:%02d",
+                            selectedHour, selectedMinute
+                    ));
+                },
                 hour,
                 minute,
                 true
@@ -715,8 +977,44 @@ public class AgendaManager {
                 new String[]{String.valueOf(id)}
         );
 
-        mainDialog.dismiss();
+        if (!completed) {
+            scheduler.cancelTask(id);
+        } else {
+            scheduleExistingTask(id);
+        }
+
+        if (mainDialog != null) {
+            mainDialog.dismiss();
+        }
+
         showTasks();
+    }
+
+    private void scheduleExistingTask(long id) {
+
+        Cursor cursor = helper.getReadableDatabase().rawQuery(
+                "SELECT title,task_date,start_time,is_completed " +
+                "FROM agenda_tasks WHERE id=?",
+                new String[]{String.valueOf(id)}
+        );
+
+        try {
+            if (cursor.moveToFirst()) {
+
+                String title = cursor.getString(0);
+                String date = cursor.getString(1);
+                String start = cursor.getString(2);
+                boolean completed = cursor.getInt(3) == 1;
+
+                if (!completed && notEmpty(start)) {
+                    scheduleTaskReminder(id, title, date, start);
+                } else {
+                    scheduler.cancelTask(id);
+                }
+            }
+        } finally {
+            cursor.close();
+        }
     }
 
     private void confirmDelete(long id) {
@@ -726,13 +1024,18 @@ public class AgendaManager {
                 .setMessage("هل تريد حذف هذه المهمة نهائياً؟")
                 .setPositiveButton("حذف", (dialog, which) -> {
 
+                    scheduler.cancelTask(id);
+
                     helper.getWritableDatabase().delete(
                             "agenda_tasks",
                             "id=?",
                             new String[]{String.valueOf(id)}
                     );
 
-                    mainDialog.dismiss();
+                    if (mainDialog != null) {
+                        mainDialog.dismiss();
+                    }
+
                     showTasks();
                 })
                 .setNegativeButton("إلغاء", null)
