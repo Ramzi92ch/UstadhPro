@@ -17,10 +17,19 @@ public class AgendaNotificationReceiver extends BroadcastReceiver {
     public static final String EXTRA_TITLE = "task_title";
     public static final String EXTRA_MESSAGE = "task_message";
 
+    private static final String ACTION_DAILY =
+            "com.ustadhpro.app.AGENDA_DAILY_REMINDER";
+
     @Override
     public void onReceive(Context context, Intent intent) {
 
         if (context == null || intent == null) return;
+
+        // إعادة جدولة التذكيرات اليومية عند وصول أحدها
+        if (ACTION_DAILY.equals(intent.getAction())) {
+            new AgendaNotificationScheduler(context)
+                    .scheduleDailyReminders();
+        }
 
         if (Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(
