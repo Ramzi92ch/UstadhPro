@@ -59,33 +59,46 @@ public class MainActivity extends AppCompatActivity {
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         layout.setBackground(gradient(navy, blue));
 
-        addWelcomeText(layout, "UstadhPro",
+        addWelcomeText(layout, "USTADHPRO",
                 38, gold, true, 12);
 
         addWelcomeText(layout, "مرحباً بك",
                 25, white, true, 8);
 
         addWelcomeText(layout, "نظام إدارة الأستاذ",
-                16, white, true, 8);
+                16, white, true, 35);
 
-        addWelcomeText(layout,
-                "إدارة تعليمية ومالية في مكان واحد",
-                13, Color.rgb(220, 227, 239), false, 35);
+        addWelcomeText(layout, "التحقق من الهوية",
+                19, white, true, 25);
 
-        addWelcomeText(layout, "◉",
-                65, gold, true, 10);
+        LinearLayout fingerprintArea = new LinearLayout(this);
+        fingerprintArea.setOrientation(LinearLayout.VERTICAL);
+        fingerprintArea.setGravity(Gravity.CENTER);
+        fingerprintArea.setPadding(
+                dp(25), dp(15), dp(25), dp(15)
+        );
+        fingerprintArea.setClickable(true);
+        fingerprintArea.setFocusable(true);
 
-        addWelcomeText(layout, "الدخول بالبصمة",
-                20, white, true, 8);
+        TextView fingerprint = text("◎", 78, gold, true);
+        fingerprint.setGravity(Gravity.CENTER);
 
-        layout.addView(actionButton(
-                "التحقق بالبصمة",
-                gold,
-                navy,
+        TextView fingerprintLabel = text(
+                "البصمة", 19, white, true
+        );
+        fingerprintLabel.setGravity(Gravity.CENTER);
+
+        fingerprintArea.addView(fingerprint);
+        addSpace(fingerprintArea, 8);
+        fingerprintArea.addView(fingerprintLabel);
+
+        fingerprintArea.setOnClickListener(
                 v -> authenticateWithBiometric()
-        ));
+        );
 
-        addSpace(layout, 35);
+        layout.addView(fingerprintArea);
+
+        addSpace(layout, 45);
 
         addWelcomeText(layout,
                 "YOUR EDUCATIONAL MANAGEMENT SPACE",
