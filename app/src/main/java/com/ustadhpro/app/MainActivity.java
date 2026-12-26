@@ -1,3 +1,4 @@
+Java
 
 package com.ustadhpro.app;
 
@@ -429,7 +430,7 @@ public class MainActivity extends AppCompatActivity {
             // خيط القبعة
 
             paint.setColor(gold);
-            paint.setStrokeWidth(dp(2.5f));
+            paint.setStrokeWidth(dp(3));
             paint.setStyle(Paint.Style.STROKE);
 
             canvas.drawLine(
@@ -490,7 +491,7 @@ public class MainActivity extends AppCompatActivity {
 
             paint.setColor(navy);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(2.8f));
+            paint.setStrokeWidth(dp(3));
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
 
