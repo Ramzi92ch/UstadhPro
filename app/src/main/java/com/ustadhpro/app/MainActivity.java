@@ -1,4 +1,3 @@
-Java
 
 package com.ustadhpro.app;
 
