@@ -43,10 +43,10 @@ public class MainActivity extends AppCompatActivity {
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
 
-        if (pinManager.hasPin() && !pinManager.isLockEnabled()) {
-            showDashboard();
-        } else {
+        if (pinManager.hasPin() && pinManager.isLockEnabled()) {
             showWelcome();
+        } else {
+            showDashboard();
         }
     }
 
@@ -83,15 +83,6 @@ public class MainActivity extends AppCompatActivity {
                 gold,
                 navy,
                 v -> authenticateWithBiometric()
-        ));
-
-        addSpace(layout, 16);
-
-        layout.addView(actionButton(
-                "ضبط الحماية",
-                Color.rgb(235, 240, 248),
-                navy,
-                v -> showSecurity()
         ));
 
         addSpace(layout, 35);
