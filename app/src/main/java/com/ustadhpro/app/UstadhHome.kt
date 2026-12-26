@@ -1,4 +1,3 @@
-
 package com.ustadhpro.app
 
 import android.content.Context
@@ -293,7 +292,8 @@ fun UstadhHome(
     onFinanceClick: () -> Unit = {},
     onExportClick: () -> Unit = {},
     onBackupClick: () -> Unit = {},
-    onSecurityClick: () -> Unit = {}
+    onSecurityClick: () -> Unit = {},
+    onAgendaClick: () -> Unit = {}
 ) {
 
     val context = LocalContext.current
@@ -378,6 +378,11 @@ fun UstadhHome(
                     onClick = onGroupsClick
                 )
 
+                // بطاقة الأجندة اليومية
+                AgendaCard(
+                    onClick = onAgendaClick
+                )
+
                 SectionTitle("ملخص النشاط التعليمي")
 
                 PeriodSelector(
@@ -456,7 +461,6 @@ fun UstadhHome(
         }
     }
 }
-
 // =====================================================
 // HEADER
 // =====================================================
@@ -713,6 +717,106 @@ private fun InstitutionsCard(
 }
 
 // =====================================================
+// DAILY AGENDA CARD
+// =====================================================
+
+@Composable
+private fun AgendaCard(
+    onClick: () -> Unit
+) {
+
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(23.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = White
+        ),
+        elevation = CardDefaults.cardElevation(3.dp)
+    ) {
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    1.dp,
+                    RoyalBlue.copy(alpha = 0.22f),
+                    RoundedCornerShape(23.dp)
+                )
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFFF1F5FF),
+                            White
+                        )
+                    )
+                )
+                .padding(17.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+
+            Box(
+                modifier = Modifier
+                    .size(57.dp)
+                    .clip(RoundedCornerShape(17.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(DeepBlue, RoyalBlue)
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+
+                Text(
+                    "▣",
+                    color = Gold,
+                    fontSize = 29.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(Modifier.width(13.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+
+                Text(
+                    "الأجندة اليومية",
+                    color = Navy,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Spacer(Modifier.height(5.dp))
+
+                Text(
+                    "نظّم مهامك ومواعيدك اليومية",
+                    color = Muted,
+                    fontSize = 11.sp
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                Text(
+                    "عرض الأجندة  ‹",
+                    color = RoyalBlue,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Text(
+                "◷",
+                color = Gold,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+// =====================================================
 // SECTION TITLE
 // =====================================================
 
@@ -854,7 +958,6 @@ private fun CustomDateInputs(
         )
     }
 }
-
 // =====================================================
 // STATISTICS GRID
 // =====================================================
@@ -1243,7 +1346,6 @@ private fun AttendanceItem(
         }
     }
 }
-
 // =====================================================
 // ERROR MESSAGE
 // =====================================================
@@ -1345,11 +1447,11 @@ private fun HomeBottomBar(
             )
 
             NavigationItem(
-    symbol = "⌕",
-    title = "البحث",
-    selected = false,
-    onClick = onIndividualClick
-)
+                symbol = "⌕",
+                title = "البحث",
+                selected = false,
+                onClick = onIndividualClick
+            )
 
             NavigationItem(
                 symbol = "⚙",
