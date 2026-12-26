@@ -14,6 +14,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -34,8 +35,6 @@ public class MainActivity extends AppCompatActivity {
     private BackupHelper backupHelper;
     private ExportHelper exportHelper;
 
-    private boolean biometricPromptStarted = false;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -55,143 +54,135 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // شاشة الترحيب
+
     private void showWelcome() {
 
-        biometricPromptStarted = false;
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackground(gradient(navy, blue));
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setGravity(Gravity.CENTER);
         layout.setPadding(dp(25), dp(25), dp(25), dp(25));
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        layout.setBackground(gradient(navy, blue));
+
+        scroll.addView(layout);
 
         // الشعار
 
-        TextView logo = text("U", 62, gold, true);
+        TextView logo = text("U", 38, gold, true);
         logo.setGravity(Gravity.CENTER);
-        layout.addView(logo);
+        logo.setBackground(circleBackground());
 
-        addSpace(layout, 2);
+        LinearLayout.LayoutParams logoParams =
+                new LinearLayout.LayoutParams(dp(76), dp(76));
+        logoParams.gravity = Gravity.CENTER;
+        layout.addView(logo, logoParams);
 
-        TextView brand = text("USTADHPRO", 34, white, true);
+        addSpace(layout, 12);
+
+        TextView brand = text("USTADHPRO", 27, white, true);
         brand.setGravity(Gravity.CENTER);
+        brand.setLetterSpacing(0.08f);
         layout.addView(brand);
 
-        addSpace(layout, 5);
-
-        TextView brandSubtitle = text(
-                "SMART EDUCATION MANAGEMENT",
-                10, gold, true
-        );
-        brandSubtitle.setGravity(Gravity.CENTER);
-        layout.addView(brandSubtitle);
-
-        addSpace(layout, 35);
+        addSpace(layout, 38);
 
         // الترحيب
 
         TextView welcome = text(
-                "مرحباً بك", 27, white, true
+                "مرحباً بعودتك",
+                25,
+                white,
+                true
         );
         welcome.setGravity(Gravity.CENTER);
         layout.addView(welcome);
 
-        addSpace(layout, 8);
+        addSpace(layout, 9);
 
         TextView description = text(
-                "نظام إدارة الأستاذ", 16, white, false
+                "سجّل الدخول للمتابعة",
+                15,
+                Color.rgb(211, 220, 235),
+                false
         );
         description.setGravity(Gravity.CENTER);
         layout.addView(description);
 
-        addSpace(layout, 30);
+        addSpace(layout, 35);
 
-        TextView identity = text(
-                "التحقق من الهوية", 19, gold, true
-        );
-        identity.setGravity(Gravity.CENTER);
-        layout.addView(identity);
-
-        addSpace(layout, 18);
-
-        // أيقونة البصمة الحقيقية المرسومة
-
-        LinearLayout fingerprintArea = new LinearLayout(this);
-        fingerprintArea.setOrientation(LinearLayout.VERTICAL);
-        fingerprintArea.setGravity(Gravity.CENTER);
-        fingerprintArea.setPadding(
-                dp(20), dp(12), dp(20), dp(12)
-        );
-        fingerprintArea.setClickable(true);
-        fingerprintArea.setFocusable(true);
+        // رمز البصمة
 
         FingerprintIconView fingerprint =
-                new FingerprintIconView(this, gold);
+                new FingerprintIconView(this);
 
-        fingerprintArea.addView(
-                fingerprint,
+        LinearLayout.LayoutParams fingerprintParams =
+                new LinearLayout.LayoutParams(dp(112), dp(112));
+        fingerprintParams.gravity = Gravity.CENTER;
+
+        layout.addView(fingerprint, fingerprintParams);
+
+        addSpace(layout, 22);
+
+        // زر بدء التحقق
+
+        TextView verifyButton = text(
+                "التحقق بالبصمة",
+                17,
+                navy,
+                true
+        );
+
+        verifyButton.setGravity(Gravity.CENTER);
+        verifyButton.setPadding(
+                dp(30), dp(16), dp(30), dp(16)
+        );
+        verifyButton.setBackground(shape(gold, 16));
+        verifyButton.setElevation(dp(3));
+        verifyButton.setClickable(true);
+        verifyButton.setFocusable(true);
+
+        LinearLayout.LayoutParams buttonParams =
                 new LinearLayout.LayoutParams(
-                        dp(125), dp(125)
-                )
-        );
+                        dp(230),
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                );
+        buttonParams.gravity = Gravity.CENTER;
 
-        addSpace(fingerprintArea, 8);
+        layout.addView(verifyButton, buttonParams);
 
-        TextView fingerprintLabel = text(
-                "البصمة", 19, white, true
-        );
-        fingerprintLabel.setGravity(Gravity.CENTER);
-        fingerprintArea.addView(fingerprintLabel);
-
-        fingerprintArea.setOnClickListener(
+        verifyButton.setOnClickListener(
                 v -> startBiometricAuthentication()
         );
 
-        layout.addView(fingerprintArea);
+        addSpace(layout, 13);
 
-        addSpace(layout, 35);
-
-        // تذييل الشاشة
-
-        TextView footer = text(
-                "إدارة أسهل  •  تنظيم أفضل  •  نجاح مستمر",
-                13, white, false
+        TextView instruction = text(
+                "اضغط على الزر لبدء التحقق",
+                13,
+                Color.rgb(211, 220, 235),
+                false
         );
-        footer.setGravity(Gravity.CENTER);
-        layout.addView(footer);
+        instruction.setGravity(Gravity.CENTER);
+        layout.addView(instruction);
 
-        addSpace(layout, 15);
-
-        View line = new View(this);
-        line.setBackgroundColor(gold);
-
-        LinearLayout.LayoutParams lineParams =
-                new LinearLayout.LayoutParams(
-                        dp(170), dp(2)
-                );
-        lineParams.gravity = Gravity.CENTER;
-        layout.addView(line, lineParams);
-
-        setContentView(layout);
+        setContentView(scroll);
 
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
-
-        layout.post(this::startBiometricAuthentication);
     }
+
+    // بدء التحقق عند ضغط المستخدم فقط
 
     private void startBiometricAuthentication() {
 
-        if (biometricPromptStarted) {
-            return;
-        }
-
         if (!pinManager.hasPin() || !pinManager.isLockEnabled()) {
+            showDashboard();
             return;
         }
-
-        biometricPromptStarted = true;
 
         authenticateWithBiometric();
     }
@@ -210,19 +201,16 @@ public class MainActivity extends AppCompatActivity {
         lockManager.showBiometricPrompt(this::showDashboard);
     }
 
-    // رسم أيقونة البصمة
+    // رسم رمز بصمة أكثر انسيابية
 
     private class FingerprintIconView extends View {
 
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final int fingerprintColor;
+        private final Paint paint =
+                new Paint(Paint.ANTI_ALIAS_FLAG);
 
         public FingerprintIconView(
-                android.content.Context context,
-                int color) {
-
+                android.content.Context context) {
             super(context);
-            fingerprintColor = color;
         }
 
         @Override
@@ -239,102 +227,108 @@ public class MainActivity extends AppCompatActivity {
             );
             canvas.scale(scale, scale);
 
-            paint.setColor(fingerprintColor);
+            // خلفية الرمز
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.argb(24, 218, 180, 95));
+            canvas.drawCircle(60, 60, 57, paint);
+
+            // الإطار الخارجي
+
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(2.2f);
+            paint.setStrokeWidth(1.5f);
+            paint.setColor(Color.argb(180, 218, 180, 95));
+            canvas.drawCircle(60, 60, 56, paint);
+
+            paint.setColor(Color.rgb(238, 205, 132));
+            paint.setStrokeWidth(2.8f);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
 
-            // الدائرة الخارجية
-
-            canvas.drawCircle(60, 60, 55, paint);
-
-            paint.setStrokeWidth(3f);
-
             // خطوط البصمة
 
-            drawFingerprintLine(canvas,
-                    31, 55,
-                    31, 38,
-                    44, 24,
-                    60, 24);
+            drawCurve(canvas,
+                    60, 22,
+                    39, 22,
+                    25, 38,
+                    25, 57);
 
-            drawFingerprintLine(canvas,
-                    89, 55,
-                    89, 38,
-                    76, 24,
-                    60, 24);
+            drawCurve(canvas,
+                    60, 22,
+                    81, 22,
+                    95, 38,
+                    95, 57);
 
-            drawFingerprintLine(canvas,
-                    24, 65,
-                    20, 42,
-                    37, 17,
-                    60, 17);
+            drawCurve(canvas,
+                    60, 31,
+                    43, 31,
+                    34, 43,
+                    34, 59);
 
-            drawFingerprintLine(canvas,
-                    96, 65,
-                    100, 42,
-                    83, 17,
-                    60, 17);
+            drawCurve(canvas,
+                    60, 31,
+                    77, 31,
+                    86, 43,
+                    86, 59);
 
-            drawFingerprintLine(canvas,
-                    39, 65,
-                    39, 48,
-                    48, 38,
-                    60, 38);
+            drawCurve(canvas,
+                    60, 40,
+                    47, 40,
+                    43, 49,
+                    43, 62);
 
-            drawFingerprintLine(canvas,
-                    81, 65,
-                    81, 48,
-                    72, 38,
-                    60, 38);
+            drawCurve(canvas,
+                    60, 40,
+                    73, 40,
+                    77, 49,
+                    77, 62);
 
-            drawFingerprintLine(canvas,
-                    48, 76,
-                    48, 60,
-                    52, 51,
-                    60, 51);
+            drawCurve(canvas,
+                    60, 40,
+                    60, 50,
+                    60, 66,
+                    60, 83);
 
-            drawFingerprintLine(canvas,
-                    72, 76,
-                    72, 60,
-                    68, 51,
-                    60, 51);
+            drawCurve(canvas,
+                    34, 67,
+                    35, 83,
+                    42, 94,
+                    51, 100);
 
-            drawFingerprintLine(canvas,
-                    60, 51,
-                    60, 65,
-                    60, 79,
-                    60, 91);
+            drawCurve(canvas,
+                    86, 67,
+                    85, 83,
+                    78, 94,
+                    69, 100);
 
-            drawFingerprintLine(canvas,
-                    31, 76,
-                    34, 91,
-                    43, 99,
-                    49, 102);
+            drawCurve(canvas,
+                    43, 72,
+                    45, 86,
+                    51, 94,
+                    57, 99);
 
-            drawFingerprintLine(canvas,
-                    89, 76,
-                    86, 91,
-                    77, 99,
-                    71, 102);
+            drawCurve(canvas,
+                    77, 72,
+                    75, 86,
+                    69, 94,
+                    63, 99);
 
-            drawFingerprintLine(canvas,
-                    39, 82,
-                    43, 94,
-                    50, 102,
-                    55, 105);
+            drawCurve(canvas,
+                    51, 60,
+                    51, 73,
+                    54, 85,
+                    60, 94);
 
-            drawFingerprintLine(canvas,
-                    81, 82,
-                    77, 94,
-                    70, 102,
-                    65, 105);
+            drawCurve(canvas,
+                    69, 60,
+                    69, 73,
+                    66, 85,
+                    60, 94);
 
             canvas.restore();
         }
 
-        private void drawFingerprintLine(
+        private void drawCurve(
                 Canvas canvas,
                 float x1, float y1,
                 float x2, float y2,
@@ -351,6 +345,14 @@ public class MainActivity extends AppCompatActivity {
 
             canvas.drawPath(path, paint);
         }
+    }
+
+    private GradientDrawable circleBackground() {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setShape(GradientDrawable.OVAL);
+        drawable.setColor(Color.argb(25, 218, 180, 95));
+        drawable.setStroke(dp(2), gold);
+        return drawable;
     }
 
     private void showDashboard() {
