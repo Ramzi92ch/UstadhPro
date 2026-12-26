@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "UstadhProPro.db";
-    private static final int DATABASE_VERSION = 3;
+    private static final int DATABASE_VERSION = 4;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -112,13 +112,30 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
                 "FOREIGN KEY(student_id) REFERENCES students(id) ON DELETE CASCADE)");
 
+        createAgendaTable(db);
         createIndexes(db);
     }
 
+    private void createAgendaTable(SQLiteDatabase db) {
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS agenda_tasks (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+                "title TEXT NOT NULL," +
+                "task_date TEXT NOT NULL," +
+                "start_time TEXT," +
+                "end_time TEXT," +
+                "school_id INTEGER," +
+                "notes TEXT," +
+                "is_completed INTEGER NOT NULL DEFAULT 0," +
+                "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
+                "FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE SET NULL)");
+    }
+
     @Override
-    public void onUpgrade(SQLiteDatabase db,
-                          int oldVersion,
-                          int newVersion) {
+    public void onUpgrade(
+            SQLiteDatabase db,
+            int oldVersion,
+            int newVersion) {
 
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE students ADD COLUMN level TEXT");
@@ -128,7 +145,6 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         if (oldVersion < 3) {
 
-            // إنشاء جدول المستويات الجماعية
             db.execSQL("CREATE TABLE IF NOT EXISTS school_levels (" +
                     "id INTEGER PRIMARY KEY AUTOINCREMENT," +
                     "school_id INTEGER NOT NULL," +
@@ -137,31 +153,32 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                     "UNIQUE(school_id, name)," +
                     "FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE CASCADE)");
 
-            // نقل المستويات القديمة دون حذف الأفواج
             db.execSQL("INSERT OR IGNORE INTO school_levels (school_id, name) " +
                     "SELECT DISTINCT school_id, level FROM groups_table " +
                     "WHERE level IS NOT NULL AND TRIM(level) != ''");
 
-            // إضافة رقم الحصة الفردية
             db.execSQL("ALTER TABLE individual_sessions " +
                     "ADD COLUMN session_number INTEGER");
 
-            // ترقيم الحصص القديمة لكل تلميذ حسب ترتيب تسجيلها
             db.execSQL("UPDATE individual_sessions SET session_number = (" +
                     "SELECT COUNT(*) FROM individual_sessions AS previous " +
                     "WHERE previous.student_id = individual_sessions.student_id " +
                     "AND previous.id <= individual_sessions.id)");
 
-            // منع تكرار رقم الحصة للتلميذ نفسه
             db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS " +
                     "idx_individual_session_number " +
                     "ON individual_sessions(student_id, session_number)");
+        }
+
+        if (oldVersion < 4) {
+            createAgendaTable(db);
         }
 
         createIndexes(db);
     }
 
     private void createIndexes(SQLiteDatabase db) {
+
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_groups_school " +
                 "ON groups_table(school_id)");
 
@@ -176,5 +193,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_individual_payments_student " +
                 "ON individual_payments(student_id)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_agenda_date " +
+                "ON agenda_tasks(task_date, start_time)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_agenda_school " +
+                "ON agenda_tasks(school_id)");
     }
 }
