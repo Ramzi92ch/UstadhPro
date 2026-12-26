@@ -4,6 +4,12 @@ package com.ustadhpro.app;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.LinearGradient;
+import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
@@ -13,6 +19,7 @@ import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -22,9 +29,9 @@ import androidx.appcompat.app.AppCompatActivity;
 
 public class MainActivity extends AppCompatActivity {
 
-    private final int navy = Color.rgb(15, 31, 58);
-    private final int blue = Color.rgb(43, 91, 166);
-    private final int gold = Color.rgb(218, 180, 95);
+    private final int navy = Color.rgb(8, 27, 65);
+    private final int blue = Color.rgb(20, 65, 125);
+    private final int gold = Color.rgb(235, 190, 99);
     private final int background = Color.rgb(243, 246, 251);
     private final int green = Color.rgb(35, 145, 105);
     private final int purple = Color.rgb(119, 91, 170);
@@ -58,26 +65,59 @@ public class MainActivity extends AppCompatActivity {
 
     private void showWelcome() {
 
+        FrameLayout root = new FrameLayout(this);
+
+        WelcomeBackgroundView backgroundView =
+                new WelcomeBackgroundView();
+
+        root.addView(
+                backgroundView,
+                new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                )
+        );
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackground(gradient(navy, blue));
+        scroll.setClipToPadding(false);
+        scroll.setBackgroundColor(Color.TRANSPARENT);
+        scroll.setVerticalScrollBarEnabled(false);
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setGravity(Gravity.CENTER);
-        layout.setPadding(dp(25), dp(25), dp(25), dp(25));
+        layout.setPadding(dp(25), dp(35), dp(25), dp(30));
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        scroll.addView(layout);
+        scroll.addView(
+                layout,
+                new ScrollView.LayoutParams(
+                        ScrollView.LayoutParams.MATCH_PARENT,
+                        ScrollView.LayoutParams.MATCH_PARENT
+                )
+        );
 
-        // اسم التطبيق بتنسيق احترافي
+        // قبعة التخرج
 
-        TextView brand = text("USTADHPRO", 34, white, true);
+        GraduationCapView cap = new GraduationCapView();
+
+        LinearLayout.LayoutParams capParams =
+                new LinearLayout.LayoutParams(dp(125), dp(85));
+        capParams.gravity = Gravity.CENTER;
+
+        layout.addView(cap, capParams);
+
+        addSpace(layout, 5);
+
+        // الشعار
+
+        TextView brand = text("USTADHPRO", 38, white, true);
         brand.setGravity(Gravity.CENTER);
         brand.setTypeface(
                 Typeface.create("sans-serif", Typeface.BOLD)
         );
-        brand.setLetterSpacing(0.10f);
+        brand.setLetterSpacing(0.025f);
 
         SpannableString brandText =
                 new SpannableString("USTADHPRO");
@@ -92,41 +132,24 @@ public class MainActivity extends AppCompatActivity {
         brand.setText(brandText);
         layout.addView(brand);
 
-        addSpace(layout, 12);
+        addSpace(layout, 8);
 
         // الفاصل الذهبي
 
-        LinearLayout divider = new LinearLayout(this);
-        divider.setOrientation(LinearLayout.HORIZONTAL);
-        divider.setGravity(Gravity.CENTER);
+        addGoldDivider(layout, 1);
 
-        View leftLine = new View(this);
-        leftLine.setBackgroundColor(gold);
+        addSpace(layout, 13);
 
-        divider.addView(
-                leftLine,
-                new LinearLayout.LayoutParams(dp(95), dp(2))
+        // العبارة المعتمدة
+
+        TextView slogan = text(
+                "إدارة تعليمية برؤية احترافية",
+                17,
+                gold,
+                true
         );
-
-        TextView diamond = text("◆", 13, gold, true);
-        diamond.setGravity(Gravity.CENTER);
-
-        LinearLayout.LayoutParams diamondParams =
-                new LinearLayout.LayoutParams(
-                        dp(28),
-                        dp(22)
-                );
-        divider.addView(diamond, diamondParams);
-
-        View rightLine = new View(this);
-        rightLine.setBackgroundColor(gold);
-
-        divider.addView(
-                rightLine,
-                new LinearLayout.LayoutParams(dp(95), dp(2))
-        );
-
-        layout.addView(divider);
+        slogan.setGravity(Gravity.CENTER);
+        layout.addView(slogan);
 
         addSpace(layout, 35);
 
@@ -134,7 +157,7 @@ public class MainActivity extends AppCompatActivity {
 
         TextView welcome = text(
                 "مرحباً بعودتك",
-                27,
+                29,
                 white,
                 true
         );
@@ -145,37 +168,68 @@ public class MainActivity extends AppCompatActivity {
 
         TextView description = text(
                 "سجّل الدخول للمتابعة",
-                16,
-                Color.rgb(211, 220, 235),
+                18,
+                Color.rgb(210, 220, 237),
                 false
         );
         description.setGravity(Gravity.CENTER);
         layout.addView(description);
 
-        addSpace(layout, 95);
+        addSpace(layout, 75);
 
-        // زر التحقق
+        // زر التحقق بالبصمة
 
-        TextView verifyButton = text(
-                "التحقق بالبصمة",
-                19,
-                navy,
-                true
-        );
-
+        LinearLayout verifyButton = new LinearLayout(this);
+        verifyButton.setOrientation(LinearLayout.HORIZONTAL);
         verifyButton.setGravity(Gravity.CENTER);
+        verifyButton.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         verifyButton.setPadding(
-                dp(25), dp(18), dp(25), dp(18)
+                dp(18), dp(10), dp(18), dp(10)
         );
-        verifyButton.setBackground(shape(gold, 18));
-        verifyButton.setElevation(dp(4));
+        verifyButton.setBackground(goldButtonBackground());
+        verifyButton.setElevation(dp(7));
         verifyButton.setClickable(true);
         verifyButton.setFocusable(true);
 
+        FingerprintView fingerprint = new FingerprintView();
+
+        verifyButton.addView(
+                fingerprint,
+                new LinearLayout.LayoutParams(dp(65), dp(58))
+        );
+
+        View buttonDivider = new View(this);
+        buttonDivider.setBackgroundColor(
+                Color.rgb(90, 65, 25)
+        );
+
+        LinearLayout.LayoutParams dividerParams =
+                new LinearLayout.LayoutParams(dp(2), dp(43));
+        dividerParams.setMargins(dp(13), 0, dp(13), 0);
+
+        verifyButton.addView(buttonDivider, dividerParams);
+
+        TextView verifyText = text(
+                "التحقق بالبصمة",
+                21,
+                navy,
+                true
+        );
+        verifyText.setGravity(Gravity.CENTER);
+
+        verifyButton.addView(
+                verifyText,
+                new LinearLayout.LayoutParams(
+                        0,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        1
+                )
+        );
+
         LinearLayout.LayoutParams buttonParams =
                 new LinearLayout.LayoutParams(
-                        dp(280),
-                        LinearLayout.LayoutParams.WRAP_CONTENT
+                        dp(285),
+                        dp(76)
                 );
         buttonParams.gravity = Gravity.CENTER;
 
@@ -185,66 +239,353 @@ public class MainActivity extends AppCompatActivity {
                 v -> startBiometricAuthentication()
         );
 
-        addSpace(layout, 15);
-
-        TextView instruction = text(
-                "اضغط على الزر لبدء التحقق",
-                14,
-                Color.rgb(211, 220, 235),
-                false
-        );
-        instruction.setGravity(Gravity.CENTER);
-        layout.addView(instruction);
-
         addSpace(layout, 65);
 
         // الفاصل السفلي
 
-        LinearLayout footerDivider = new LinearLayout(this);
-        footerDivider.setOrientation(LinearLayout.HORIZONTAL);
-        footerDivider.setGravity(Gravity.CENTER);
+        addGoldDivider(layout, 1);
 
-        View footerLine1 = new View(this);
-        footerLine1.setBackgroundColor(gold);
-
-        footerDivider.addView(
-                footerLine1,
-                new LinearLayout.LayoutParams(0, dp(1), 1)
-        );
-
-        TextView footerDiamond = text("◆", 13, gold, true);
-        footerDiamond.setGravity(Gravity.CENTER);
-
-        footerDivider.addView(
-                footerDiamond,
-                new LinearLayout.LayoutParams(dp(35), dp(20))
-        );
-
-        View footerLine2 = new View(this);
-        footerLine2.setBackgroundColor(gold);
-
-        footerDivider.addView(
-                footerLine2,
-                new LinearLayout.LayoutParams(0, dp(1), 1)
-        );
-
-        layout.addView(footerDivider);
-
-        addSpace(layout, 12);
+        addSpace(layout, 13);
 
         TextView footer = text(
-                "إدارة أسهل  •  تنظيم أفضل  •  نجاح مستمر",
-                15,
+                "إدارة أسهل  •  نجاح أكبر",
+                20,
                 gold,
                 true
         );
         footer.setGravity(Gravity.CENTER);
         layout.addView(footer);
 
-        setContentView(scroll);
+        root.addView(
+                scroll,
+                new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                )
+        );
+
+        setContentView(root);
 
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
+    }
+
+    // خلفية الشاشة والزخارف المنحنية
+
+    private class WelcomeBackgroundView extends View {
+
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        WelcomeBackgroundView() {
+            super(MainActivity.this);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+
+            float w = getWidth();
+            float h = getHeight();
+
+            paint.setShader(new LinearGradient(
+                    0, 0, w, h,
+                    new int[]{
+                            Color.rgb(12, 48, 100),
+                            Color.rgb(5, 22, 55),
+                            Color.rgb(3, 17, 45)
+                    },
+                    null,
+                    Shader.TileMode.CLAMP
+            ));
+
+            canvas.drawRect(0, 0, w, h, paint);
+            paint.setShader(null);
+
+            // الانحناء العلوي
+
+            Path topCurve = new Path();
+            topCurve.moveTo(0, h * 0.19f);
+            topCurve.cubicTo(
+                    w * 0.12f, h * 0.04f,
+                    w * 0.42f, h * 0.01f,
+                    w * 0.72f, 0
+            );
+
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(12));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setShader(new LinearGradient(
+                    0, 0, w * 0.55f, h * 0.16f,
+                    gold,
+                    Color.rgb(255, 224, 157),
+                    Shader.TileMode.CLAMP
+            ));
+            canvas.drawPath(topCurve, paint);
+            paint.setShader(null);
+
+            Path blueCurve = new Path();
+            blueCurve.moveTo(0, h * 0.29f);
+            blueCurve.cubicTo(
+                    w * 0.20f, h * 0.12f,
+                    w * 0.62f, h * 0.18f,
+                    w, h * 0.03f
+            );
+
+            paint.setStrokeWidth(dp(22));
+            paint.setColor(Color.rgb(22, 66, 126));
+            canvas.drawPath(blueCurve, paint);
+
+            // الانحناء السفلي
+
+            Path bottomCurve = new Path();
+            bottomCurve.moveTo(w, h * 0.79f);
+            bottomCurve.cubicTo(
+                    w * 0.82f, h * 0.95f,
+                    w * 0.35f, h * 0.96f,
+                    0, h
+            );
+
+            paint.setStrokeWidth(dp(15));
+            paint.setShader(new LinearGradient(
+                    w, h * 0.8f, w * 0.25f, h,
+                    gold,
+                    Color.rgb(255, 225, 157),
+                    Shader.TileMode.CLAMP
+            ));
+            canvas.drawPath(bottomCurve, paint);
+            paint.setShader(null);
+
+            Path lowerBlue = new Path();
+            lowerBlue.moveTo(w, h * 0.72f);
+            lowerBlue.cubicTo(
+                    w * 0.75f, h * 0.91f,
+                    w * 0.25f, h * 0.91f,
+                    0, h * 0.98f
+            );
+
+            paint.setStrokeWidth(dp(23));
+            paint.setColor(Color.rgb(15, 54, 108));
+            canvas.drawPath(lowerBlue, paint);
+
+            paint.setStyle(Paint.Style.FILL);
+        }
+    }
+
+    // رسم قبعة التخرج
+
+    private class GraduationCapView extends View {
+
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        GraduationCapView() {
+            super(MainActivity.this);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+
+            float w = getWidth();
+            float h = getHeight();
+
+            paint.setShader(new LinearGradient(
+                    0, 0, w, h,
+                    Color.rgb(255, 225, 157),
+                    Color.rgb(211, 157, 65),
+                    Shader.TileMode.CLAMP
+            ));
+
+            Path cap = new Path();
+            cap.moveTo(w * 0.08f, h * 0.38f);
+            cap.lineTo(w * 0.50f, h * 0.08f);
+            cap.lineTo(w * 0.94f, h * 0.38f);
+            cap.lineTo(w * 0.50f, h * 0.67f);
+            cap.close();
+
+            canvas.drawPath(cap, paint);
+
+            paint.setShader(null);
+
+            Path base = new Path();
+            base.moveTo(w * 0.24f, h * 0.48f);
+            base.lineTo(w * 0.24f, h * 0.78f);
+            base.quadTo(
+                    w * 0.50f, h * 0.91f,
+                    w * 0.76f, h * 0.78f
+            );
+            base.lineTo(w * 0.76f, h * 0.48f);
+            base.close();
+
+            paint.setShader(new LinearGradient(
+                    0, h * 0.45f, 0, h * 0.9f,
+                    Color.rgb(245, 203, 119),
+                    Color.rgb(190, 132, 49),
+                    Shader.TileMode.CLAMP
+            ));
+
+            canvas.drawPath(base, paint);
+            paint.setShader(null);
+
+            // خيط القبعة
+
+            paint.setColor(gold);
+            paint.setStrokeWidth(dp(2.5f));
+            paint.setStyle(Paint.Style.STROKE);
+
+            canvas.drawLine(
+                    w * 0.91f, h * 0.38f,
+                    w * 0.91f, h * 0.83f,
+                    paint
+            );
+
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(
+                    w * 0.91f, h * 0.84f,
+                    dp(3), paint
+            );
+
+            canvas.drawOval(
+                    w * 0.885f, h * 0.84f,
+                    w * 0.935f, h * 0.99f,
+                    paint
+            );
+        }
+    }
+
+    // رسم رمز البصمة
+
+    private class FingerprintView extends View {
+
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        FingerprintView() {
+            super(MainActivity.this);
+        }
+
+        private void drawArc(
+                Canvas canvas,
+                float cx,
+                float cy,
+                float rx,
+                float ry,
+                float start,
+                float sweep) {
+
+            RectF rect = new RectF(
+                    cx - rx,
+                    cy - ry,
+                    cx + rx,
+                    cy + ry
+            );
+
+            canvas.drawArc(rect, start, sweep, false, paint);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+
+            float cx = getWidth() / 2f;
+            float cy = getHeight() / 2f;
+
+            paint.setColor(navy);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(2.8f));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+
+            drawArc(canvas, cx, cy, dp(23), dp(25), 205, 265);
+            drawArc(canvas, cx, cy, dp(18), dp(20), 205, 260);
+            drawArc(canvas, cx, cy, dp(13), dp(15), 205, 260);
+            drawArc(canvas, cx, cy, dp(8), dp(10), 205, 250);
+
+            Path left = new Path();
+            left.moveTo(cx - dp(23), cy + dp(2));
+            left.cubicTo(
+                    cx - dp(24), cy + dp(18),
+                    cx - dp(15), cy + dp(25),
+                    cx - dp(8), cy + dp(27)
+            );
+            canvas.drawPath(left, paint);
+
+            Path right = new Path();
+            right.moveTo(cx + dp(23), cy + dp(2));
+            right.cubicTo(
+                    cx + dp(24), cy + dp(17),
+                    cx + dp(16), cy + dp(24),
+                    cx + dp(10), cy + dp(27)
+            );
+            canvas.drawPath(right, paint);
+
+            Path center = new Path();
+            center.moveTo(cx, cy - dp(8));
+            center.cubicTo(
+                    cx + dp(8), cy + dp(1),
+                    cx + dp(5), cy + dp(13),
+                    cx - dp(1), cy + dp(21)
+            );
+            canvas.drawPath(center, paint);
+
+            paint.setStyle(Paint.Style.FILL);
+        }
+    }
+
+    private void addGoldDivider(
+            LinearLayout parent,
+            int height) {
+
+        LinearLayout divider = new LinearLayout(this);
+        divider.setOrientation(LinearLayout.HORIZONTAL);
+        divider.setGravity(Gravity.CENTER);
+        divider.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+
+        View leftLine = new View(this);
+        leftLine.setBackgroundColor(gold);
+
+        divider.addView(
+                leftLine,
+                new LinearLayout.LayoutParams(0, dp(height), 1)
+        );
+
+        TextView diamond = text("◆", 17, gold, true);
+        diamond.setGravity(Gravity.CENTER);
+
+        divider.addView(
+                diamond,
+                new LinearLayout.LayoutParams(dp(36), dp(25))
+        );
+
+        View rightLine = new View(this);
+        rightLine.setBackgroundColor(gold);
+
+        divider.addView(
+                rightLine,
+                new LinearLayout.LayoutParams(0, dp(height), 1)
+        );
+
+        parent.addView(
+                divider,
+                new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(25)
+                )
+        );
+    }
+
+    private GradientDrawable goldButtonBackground() {
+
+        GradientDrawable drawable = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{
+                        Color.rgb(255, 224, 151),
+                        Color.rgb(225, 174, 82)
+                }
+        );
+
+        drawable.setCornerRadius(dp(45));
+        drawable.setStroke(dp(1), Color.rgb(255, 225, 158));
+
+        return drawable;
     }
 
     // بدء التحقق عند الضغط فقط
@@ -360,7 +701,7 @@ public class MainActivity extends AppCompatActivity {
 
         new AlertDialog.Builder(this)
                 .setTitle(title)
-                .setMessage(message)
+      .setMessage(message)
                 .setPositiveButton(positive, (d, w) -> action.run())
                 .setNegativeButton("إلغاء", null)
                 .show();
@@ -611,7 +952,6 @@ public class MainActivity extends AppCompatActivity {
                 new int[]{first, second}
         );
     }
-
     private void addSpace(LinearLayout layout, int height) {
         layout.addView(
                 new View(this),
