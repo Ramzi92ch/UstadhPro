@@ -2,14 +2,14 @@
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.Spannable;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -70,84 +70,111 @@ public class MainActivity extends AppCompatActivity {
 
         scroll.addView(layout);
 
-        // الشعار
+        // اسم التطبيق بتنسيق احترافي
 
-        TextView logo = text("U", 38, gold, true);
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackground(circleBackground());
+        TextView brand = text("USTADHPRO", 34, white, true);
+        brand.setGravity(Gravity.CENTER);
+        brand.setTypeface(
+                Typeface.create("sans-serif", Typeface.BOLD)
+        );
+        brand.setLetterSpacing(0.10f);
 
-        LinearLayout.LayoutParams logoParams =
-                new LinearLayout.LayoutParams(dp(76), dp(76));
-        logoParams.gravity = Gravity.CENTER;
-        layout.addView(logo, logoParams);
+        SpannableString brandText =
+                new SpannableString("USTADHPRO");
+
+        brandText.setSpan(
+                new ForegroundColorSpan(gold),
+                6,
+                9,
+                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+        );
+
+        brand.setText(brandText);
+        layout.addView(brand);
 
         addSpace(layout, 12);
 
-        TextView brand = text("USTADHPRO", 27, white, true);
-        brand.setGravity(Gravity.CENTER);
-        brand.setLetterSpacing(0.08f);
-        layout.addView(brand);
+        // الفاصل الذهبي
 
-        addSpace(layout, 38);
+        LinearLayout divider = new LinearLayout(this);
+        divider.setOrientation(LinearLayout.HORIZONTAL);
+        divider.setGravity(Gravity.CENTER);
+
+        View leftLine = new View(this);
+        leftLine.setBackgroundColor(gold);
+
+        divider.addView(
+                leftLine,
+                new LinearLayout.LayoutParams(dp(95), dp(2))
+        );
+
+        TextView diamond = text("◆", 13, gold, true);
+        diamond.setGravity(Gravity.CENTER);
+
+        LinearLayout.LayoutParams diamondParams =
+                new LinearLayout.LayoutParams(
+                        dp(28),
+                        dp(22)
+                );
+        divider.addView(diamond, diamondParams);
+
+        View rightLine = new View(this);
+        rightLine.setBackgroundColor(gold);
+
+        divider.addView(
+                rightLine,
+                new LinearLayout.LayoutParams(dp(95), dp(2))
+        );
+
+        layout.addView(divider);
+
+        addSpace(layout, 35);
 
         // الترحيب
 
         TextView welcome = text(
                 "مرحباً بعودتك",
-                25,
+                27,
                 white,
                 true
         );
         welcome.setGravity(Gravity.CENTER);
         layout.addView(welcome);
 
-        addSpace(layout, 9);
+        addSpace(layout, 12);
 
         TextView description = text(
                 "سجّل الدخول للمتابعة",
-                15,
+                16,
                 Color.rgb(211, 220, 235),
                 false
         );
         description.setGravity(Gravity.CENTER);
         layout.addView(description);
 
-        addSpace(layout, 35);
+        addSpace(layout, 95);
 
-        // رمز البصمة
-
-        FingerprintIconView fingerprint =
-                new FingerprintIconView(this);
-
-        LinearLayout.LayoutParams fingerprintParams =
-                new LinearLayout.LayoutParams(dp(112), dp(112));
-        fingerprintParams.gravity = Gravity.CENTER;
-
-        layout.addView(fingerprint, fingerprintParams);
-
-        addSpace(layout, 22);
-
-        // زر بدء التحقق
+        // زر التحقق
 
         TextView verifyButton = text(
                 "التحقق بالبصمة",
-                17,
+                19,
                 navy,
                 true
         );
 
         verifyButton.setGravity(Gravity.CENTER);
         verifyButton.setPadding(
-                dp(30), dp(16), dp(30), dp(16)
+                dp(25), dp(18), dp(25), dp(18)
         );
-        verifyButton.setBackground(shape(gold, 16));
-        verifyButton.setElevation(dp(3));
+        verifyButton.setBackground(shape(gold, 18));
+        verifyButton.setElevation(dp(4));
         verifyButton.setClickable(true);
         verifyButton.setFocusable(true);
 
         LinearLayout.LayoutParams buttonParams =
                 new LinearLayout.LayoutParams(
-                        dp(230),
+                        dp(280),
                         LinearLayout.LayoutParams.WRAP_CONTENT
                 );
         buttonParams.gravity = Gravity.CENTER;
@@ -158,16 +185,61 @@ public class MainActivity extends AppCompatActivity {
                 v -> startBiometricAuthentication()
         );
 
-        addSpace(layout, 13);
+        addSpace(layout, 15);
 
         TextView instruction = text(
                 "اضغط على الزر لبدء التحقق",
-                13,
+                14,
                 Color.rgb(211, 220, 235),
                 false
         );
         instruction.setGravity(Gravity.CENTER);
         layout.addView(instruction);
+
+        addSpace(layout, 65);
+
+        // الفاصل السفلي
+
+        LinearLayout footerDivider = new LinearLayout(this);
+        footerDivider.setOrientation(LinearLayout.HORIZONTAL);
+        footerDivider.setGravity(Gravity.CENTER);
+
+        View footerLine1 = new View(this);
+        footerLine1.setBackgroundColor(gold);
+
+        footerDivider.addView(
+                footerLine1,
+                new LinearLayout.LayoutParams(0, dp(1), 1)
+        );
+
+        TextView footerDiamond = text("◆", 13, gold, true);
+        footerDiamond.setGravity(Gravity.CENTER);
+
+        footerDivider.addView(
+                footerDiamond,
+                new LinearLayout.LayoutParams(dp(35), dp(20))
+        );
+
+        View footerLine2 = new View(this);
+        footerLine2.setBackgroundColor(gold);
+
+        footerDivider.addView(
+                footerLine2,
+                new LinearLayout.LayoutParams(0, dp(1), 1)
+        );
+
+        layout.addView(footerDivider);
+
+        addSpace(layout, 12);
+
+        TextView footer = text(
+                "إدارة أسهل  •  تنظيم أفضل  •  نجاح مستمر",
+                15,
+                gold,
+                true
+        );
+        footer.setGravity(Gravity.CENTER);
+        layout.addView(footer);
 
         setContentView(scroll);
 
@@ -175,7 +247,7 @@ public class MainActivity extends AppCompatActivity {
         getWindow().setNavigationBarColor(navy);
     }
 
-    // بدء التحقق عند ضغط المستخدم فقط
+    // بدء التحقق عند الضغط فقط
 
     private void startBiometricAuthentication() {
 
@@ -199,160 +271,6 @@ public class MainActivity extends AppCompatActivity {
         }
 
         lockManager.showBiometricPrompt(this::showDashboard);
-    }
-
-    // رسم رمز بصمة أكثر انسيابية
-
-    private class FingerprintIconView extends View {
-
-        private final Paint paint =
-                new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        public FingerprintIconView(
-                android.content.Context context) {
-            super(context);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            super.onDraw(canvas);
-
-            float size = Math.min(getWidth(), getHeight());
-            float scale = size / 120f;
-
-            canvas.save();
-            canvas.translate(
-                    (getWidth() - size) / 2f,
-                    (getHeight() - size) / 2f
-            );
-            canvas.scale(scale, scale);
-
-            // خلفية الرمز
-
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.argb(24, 218, 180, 95));
-            canvas.drawCircle(60, 60, 57, paint);
-
-            // الإطار الخارجي
-
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.5f);
-            paint.setColor(Color.argb(180, 218, 180, 95));
-            canvas.drawCircle(60, 60, 56, paint);
-
-            paint.setColor(Color.rgb(238, 205, 132));
-            paint.setStrokeWidth(2.8f);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-
-            // خطوط البصمة
-
-            drawCurve(canvas,
-                    60, 22,
-                    39, 22,
-                    25, 38,
-                    25, 57);
-
-            drawCurve(canvas,
-                    60, 22,
-                    81, 22,
-                    95, 38,
-                    95, 57);
-
-            drawCurve(canvas,
-                    60, 31,
-                    43, 31,
-                    34, 43,
-                    34, 59);
-
-            drawCurve(canvas,
-                    60, 31,
-                    77, 31,
-                    86, 43,
-                    86, 59);
-
-            drawCurve(canvas,
-                    60, 40,
-                    47, 40,
-                    43, 49,
-                    43, 62);
-
-            drawCurve(canvas,
-                    60, 40,
-                    73, 40,
-                    77, 49,
-                    77, 62);
-
-            drawCurve(canvas,
-                    60, 40,
-                    60, 50,
-                    60, 66,
-                    60, 83);
-
-            drawCurve(canvas,
-                    34, 67,
-                    35, 83,
-                    42, 94,
-                    51, 100);
-
-            drawCurve(canvas,
-                    86, 67,
-                    85, 83,
-                    78, 94,
-                    69, 100);
-
-            drawCurve(canvas,
-                    43, 72,
-                    45, 86,
-                    51, 94,
-                    57, 99);
-
-            drawCurve(canvas,
-                    77, 72,
-                    75, 86,
-                    69, 94,
-                    63, 99);
-
-            drawCurve(canvas,
-                    51, 60,
-                    51, 73,
-                    54, 85,
-                    60, 94);
-
-            drawCurve(canvas,
-                    69, 60,
-                    69, 73,
-                    66, 85,
-                    60, 94);
-
-            canvas.restore();
-        }
-
-        private void drawCurve(
-                Canvas canvas,
-                float x1, float y1,
-                float x2, float y2,
-                float x3, float y3,
-                float x4, float y4) {
-
-            Path path = new Path();
-            path.moveTo(x1, y1);
-            path.cubicTo(
-                    x2, y2,
-                    x3, y3,
-                    x4, y4
-            );
-
-            canvas.drawPath(path, paint);
-        }
-    }
-
-    private GradientDrawable circleBackground() {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setShape(GradientDrawable.OVAL);
-        drawable.setColor(Color.argb(25, 218, 180, 95));
-        drawable.setStroke(dp(2), gold);
-        return drawable;
     }
 
     private void showDashboard() {
