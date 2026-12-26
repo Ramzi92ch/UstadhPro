@@ -139,12 +139,19 @@ public class MainActivity extends AppCompatActivity {
                 this::showReports,
                 this::showExportOptions,
                 this::showBackupOptions,
-                this::showSecurity
+                this::showSecurity,
+                this::showAgenda
         );
 
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
         setContentView(home);
+    }
+
+    // الأجندة اليومية
+
+    private void showAgenda() {
+        new AgendaManager(this).showTasks();
     }
 
     private void showSchoolsForIndividual() {
