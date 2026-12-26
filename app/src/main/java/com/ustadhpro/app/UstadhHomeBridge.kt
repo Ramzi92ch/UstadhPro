@@ -14,7 +14,8 @@ object UstadhHomeBridge {
         onFinanceClick: Runnable,
         onExportClick: Runnable,
         onBackupClick: Runnable,
-        onSecurityClick: Runnable
+        onSecurityClick: Runnable,
+        onAgendaClick: Runnable
     ): ComposeView {
 
         val composeView = ComposeView(context)
@@ -38,6 +39,9 @@ object UstadhHomeBridge {
                 },
                 onSecurityClick = {
                     onSecurityClick.run()
+                },
+                onAgendaClick = {
+                    onAgendaClick.run()
                 }
             )
         }
