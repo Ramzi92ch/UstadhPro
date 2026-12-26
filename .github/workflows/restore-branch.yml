@@ -1,0 +1,23 @@
+
+name: Restore Best Version
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create restored branch
+        run: |
+          git checkout --detach e331113
+          git push origin HEAD:refs/heads/best-restored-version
+          
