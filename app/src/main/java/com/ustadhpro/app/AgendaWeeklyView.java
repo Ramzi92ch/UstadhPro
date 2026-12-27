@@ -2,6 +2,7 @@
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -42,6 +43,8 @@ public class AgendaWeeklyView extends AppCompatActivity {
 
     private Calendar weekStart;
 
+    private boolean landscape;
+
     private final HashMap<String, ArrayList<Task>> tasksByDate =
             new HashMap<>();
 
@@ -56,7 +59,6 @@ public class AgendaWeeklyView extends AppCompatActivity {
     };
 
     private static class Task {
-
         long id;
         String title;
         String date;
@@ -70,6 +72,9 @@ public class AgendaWeeklyView extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        landscape = getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
 
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
@@ -93,33 +98,52 @@ public class AgendaWeeklyView extends AppCompatActivity {
         root.setBackgroundColor(background);
 
         root.addView(createHeader());
-
         root.addView(createWeekNavigation());
 
-        TextView hint = text(
-                "اسحب أفقياً للتنقل بين أيام الأسبوع",
-                11,
-                muted,
-                false
-        );
+        if (!landscape) {
 
-        hint.setGravity(Gravity.CENTER);
-        hint.setPadding(10, dp(10), 10, dp(10));
+            TextView hint = text(
+                    "اسحب أفقياً للتنقل بين أيام الأسبوع",
+                    11,
+                    muted,
+                    false
+            );
 
-        root.addView(hint);
+            hint.setGravity(Gravity.CENTER);
+            hint.setPadding(10, dp(10), 10, dp(10));
+
+            root.addView(hint);
+        }
 
         HorizontalScrollView horizontal =
                 new HorizontalScrollView(this);
 
         horizontal.setHorizontalScrollBarEnabled(false);
-        horizontal.setFillViewport(false);
+        horizontal.setFillViewport(true);
 
         daysContainer = new LinearLayout(this);
         daysContainer.setOrientation(LinearLayout.HORIZONTAL);
         daysContainer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        daysContainer.setPadding(dp(10), dp(5), dp(10), dp(15));
 
-        horizontal.addView(daysContainer);
+        if (landscape) {
+            daysContainer.setPadding(dp(2), dp(2), dp(2), dp(2));
+        } else {
+            daysContainer.setPadding(
+                    dp(10), dp(5), dp(10), dp(15)
+            );
+        }
+
+        horizontal.addView(
+                daysContainer,
+                new HorizontalScrollView.LayoutParams(
+                        landscape ? -1 : -2,
+                        -2
+                )
+        );
+
+        if (landscape) {
+            horizontal.setFillViewport(true);
+        }
 
         ScrollView vertical = new ScrollView(this);
         vertical.setFillViewport(true);
@@ -145,48 +169,122 @@ public class AgendaWeeklyView extends AppCompatActivity {
     private View createHeader() {
 
         LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setPadding(
-                dp(20),
-                dp(20),
-                dp(20),
-                dp(20)
+        header.setOrientation(
+                landscape
+                        ? LinearLayout.HORIZONTAL
+                        : LinearLayout.VERTICAL
         );
 
-        header.setBackground(gradient(navy, royalBlue, 24));
-        header.setElevation(dp(4));
+        header.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView brand = text(
-                "USTADHPRO",
-                12,
-                gold,
-                true
-        );
+        if (landscape) {
 
-        brand.setLetterSpacing(0.12f);
+            header.setPadding(
+                    dp(10), dp(4), dp(10), dp(4)
+            );
 
-        TextView title = text(
-                "الجدول الأسبوعي",
-                23,
-                white,
-                true
-        );
+            header.setBackground(
+                    gradient(navy, deepBlue, 0)
+            );
 
-        addSpace(header, 8);
+            TextView brand = text(
+                    "U",
+                    17,
+                    gold,
+                    true
+            );
 
-        header.addView(brand);
-        addSpace(header, 8);
-        header.addView(title);
+            brand.setGravity(Gravity.CENTER);
+            header.addView(
+                    brand,
+                    new LinearLayout.LayoutParams(
+                            dp(30),
+                            -1
+                    )
+            );
 
-        TextView subtitle = text(
-                "نظرة منظمة على مهامك ومواعيدك",
-                12,
-                Color.rgb(220, 229, 244),
-                false
-        );
+            TextView title = text(
+                    "الجدول الأسبوعي",
+                    15,
+                    white,
+                    true
+            );
 
-        addSpace(header, 6);
-        header.addView(subtitle);
+            title.setGravity(Gravity.CENTER_VERTICAL);
+
+            LinearLayout.LayoutParams titleParams =
+                    new LinearLayout.LayoutParams(
+                            0,
+                            -1,
+                            1
+                    );
+
+            titleParams.setMargins(dp(8), 0, 0, 0);
+            header.addView(title, titleParams);
+
+            TextView subtitle = text(
+                    "USTADHPRO",
+                    9,
+                    gold,
+                    true
+            );
+
+            subtitle.setGravity(Gravity.CENTER);
+            header.addView(subtitle);
+
+            header.setLayoutParams(
+                    new LinearLayout.LayoutParams(
+                            -1,
+                            dp(42)
+                    )
+            );
+
+        } else {
+
+            header.setPadding(
+                    dp(20),
+                    dp(20),
+                    dp(20),
+                    dp(20)
+            );
+
+            header.setBackground(
+                    gradient(navy, royalBlue, 24)
+            );
+
+            header.setElevation(dp(4));
+
+            TextView brand = text(
+                    "USTADHPRO",
+                    12,
+                    gold,
+                    true
+            );
+
+            brand.setLetterSpacing(0.12f);
+
+            TextView title = text(
+                    "الجدول الأسبوعي",
+                    23,
+                    white,
+                    true
+            );
+
+            addSpace(header, 8);
+            header.addView(brand);
+            addSpace(header, 8);
+            header.addView(title);
+
+            TextView subtitle = text(
+                    "نظرة منظمة على مهامك ومواعيدك",
+                    12,
+                    Color.rgb(220, 229, 244),
+                    false
+            );
+
+            addSpace(header, 6);
+            header.addView(subtitle);
+        }
 
         return header;
     }
@@ -199,74 +297,142 @@ public class AgendaWeeklyView extends AppCompatActivity {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(14), dp(14), dp(14), dp(5));
 
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        if (landscape) {
 
-        TextView previous = button(
-                "الأسبوع السابق",
-                navy
-        );
+            box.setPadding(
+                    dp(5), dp(3), dp(5), dp(3)
+            );
 
-        TextView next = button(
-                "الأسبوع التالي",
-                royalBlue
-        );
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        weekTitle = text(
-                "",
-                12,
-                navy,
-                true
-        );
+            TextView previous = button("‹ السابق", navy);
+            TextView next = button("التالي ›", royalBlue);
+            TextView today = button("اليوم", deepBlue);
 
-        weekTitle.setGravity(Gravity.CENTER);
-        weekTitle.setLayoutParams(
-                new LinearLayout.LayoutParams(
-                        0,
-                        -2,
-                        1
-                )
-        );
+            weekTitle = text(
+                    "",
+                    10,
+                    navy,
+                    true
+            );
 
-        previous.setOnClickListener(v -> {
-            weekStart.add(Calendar.DAY_OF_MONTH, -7);
-            loadWeek();
-        });
+            weekTitle.setGravity(Gravity.CENTER);
 
-        next.setOnClickListener(v -> {
-            weekStart.add(Calendar.DAY_OF_MONTH, 7);
-            loadWeek();
-        });
+            LinearLayout.LayoutParams titleParams =
+                    new LinearLayout.LayoutParams(
+                            0,
+                            -1,
+                            1
+                    );
 
-        row.addView(previous);
-        row.addView(weekTitle);
-        row.addView(next);
+            titleParams.setMargins(dp(3), 0, dp(3), 0);
 
-        box.addView(row);
+            row.addView(previous);
+            row.addView(weekTitle, titleParams);
+            row.addView(today);
+            row.addView(next);
 
-        TextView today = button(
-                "العودة إلى الأسبوع الحالي",
-                deepBlue
-        );
+            previous.setOnClickListener(v -> {
+                weekStart.add(Calendar.DAY_OF_MONTH, -7);
+                loadWeek();
+            });
 
-        LinearLayout.LayoutParams todayParams =
-                new LinearLayout.LayoutParams(
-                        -1,
-                        dp(42)
-                );
+            next.setOnClickListener(v -> {
+                weekStart.add(Calendar.DAY_OF_MONTH, 7);
+                loadWeek();
+            });
 
-        todayParams.topMargin = dp(10);
+            today.setOnClickListener(v -> {
+                weekStart = Calendar.getInstance();
+                setSundayStart(weekStart);
+                loadWeek();
+            });
 
-        today.setOnClickListener(v -> {
-            weekStart = Calendar.getInstance();
-            setSundayStart(weekStart);
-            loadWeek();
-        });
+            box.addView(
+                    row,
+                    new LinearLayout.LayoutParams(
+                            -1,
+                            dp(34)
+                    )
+            );
 
-        box.addView(today, todayParams);
+        } else {
+
+            box.setPadding(
+                    dp(14), dp(14), dp(14), dp(5)
+            );
+
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+            TextView previous = button(
+                    "الأسبوع السابق",
+                    navy
+            );
+
+            TextView next = button(
+                    "الأسبوع التالي",
+                    royalBlue
+            );
+
+            weekTitle = text(
+                    "",
+                    12,
+                    navy,
+                    true
+            );
+
+            weekTitle.setGravity(Gravity.CENTER);
+
+            weekTitle.setLayoutParams(
+                    new LinearLayout.LayoutParams(
+                            0,
+                            -2,
+                            1
+                    )
+            );
+
+            previous.setOnClickListener(v -> {
+                weekStart.add(Calendar.DAY_OF_MONTH, -7);
+                loadWeek();
+            });
+
+            next.setOnClickListener(v -> {
+                weekStart.add(Calendar.DAY_OF_MONTH, 7);
+                loadWeek();
+            });
+
+            row.addView(previous);
+            row.addView(weekTitle);
+            row.addView(next);
+
+            box.addView(row);
+
+            TextView today = button(
+                    "العودة إلى الأسبوع الحالي",
+                    deepBlue
+            );
+
+            LinearLayout.LayoutParams todayParams =
+                    new LinearLayout.LayoutParams(
+                            -1,
+                            dp(42)
+                    );
+
+            todayParams.topMargin = dp(10);
+
+            today.setOnClickListener(v -> {
+                weekStart = Calendar.getInstance();
+                setSundayStart(weekStart);
+                loadWeek();
+            });
+
+            box.addView(today, todayParams);
+        }
 
         return box;
     }
@@ -298,12 +464,11 @@ public class AgendaWeeklyView extends AppCompatActivity {
         );
 
         DatabaseHelper helper = new DatabaseHelper(this);
-        SQLiteDatabase db = null;
         Cursor cursor = null;
 
         try {
 
-            db = helper.getReadableDatabase();
+            SQLiteDatabase db = helper.getReadableDatabase();
 
             cursor = db.rawQuery(
                     "SELECT a.id, a.title, a.task_date, " +
@@ -366,7 +531,6 @@ public class AgendaWeeklyView extends AppCompatActivity {
         daysContainer.removeAllViews();
 
         Calendar day = (Calendar) weekStart.clone();
-
         Calendar today = Calendar.getInstance();
 
         for (int i = 0; i < 7; i++) {
@@ -379,17 +543,34 @@ public class AgendaWeeklyView extends AppCompatActivity {
                 tasks = new ArrayList<>();
             }
 
-            boolean isToday =
-                    dateKey(today).equals(key);
+            boolean isToday = dateKey(today).equals(key);
 
-            daysContainer.addView(
-                    createDayColumn(
-                            DAY_NAMES[i],
-                            day.get(Calendar.DAY_OF_MONTH),
-                            tasks,
-                            isToday
-                    )
+            View column = createDayColumn(
+                    DAY_NAMES[i],
+                    day.get(Calendar.DAY_OF_MONTH),
+                    tasks,
+                    isToday
             );
+
+            if (landscape) {
+
+                LinearLayout.LayoutParams params =
+                        new LinearLayout.LayoutParams(
+                                0,
+                                -1,
+                                1
+                        );
+
+                params.setMargins(
+                        dp(1), dp(1), dp(1), dp(1)
+                );
+
+                daysContainer.addView(column, params);
+
+            } else {
+
+                daysContainer.addView(column);
+            }
 
             day.add(Calendar.DAY_OF_MONTH, 1);
         }
@@ -407,41 +588,60 @@ public class AgendaWeeklyView extends AppCompatActivity {
 
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(9), dp(10), dp(9), dp(10));
 
-        column.setBackground(shape(white, 19));
-        column.setElevation(dp(2));
+        if (landscape) {
+            column.setPadding(
+                    dp(2), dp(3), dp(2), dp(3)
+            );
+        } else {
+            column.setPadding(
+                    dp(9), dp(10), dp(9), dp(10)
+            );
+        }
 
-        LinearLayout.LayoutParams columnParams =
-                new LinearLayout.LayoutParams(
-                        dp(158),
-                        -2
-                );
+        column.setBackground(shape(white, landscape ? 8 : 19));
+        column.setElevation(landscape ? 0 : dp(2));
 
-        columnParams.setMargins(
-                dp(5),
-                dp(3),
-                dp(5),
-                dp(3)
-        );
+        if (!landscape) {
 
-        column.setLayoutParams(columnParams);
+            LinearLayout.LayoutParams columnParams =
+                    new LinearLayout.LayoutParams(
+                            dp(158),
+                            -2
+                    );
+
+            columnParams.setMargins(
+                    dp(5), dp(3), dp(5), dp(3)
+            );
+
+            column.setLayoutParams(columnParams);
+        }
 
         LinearLayout dayHeader = new LinearLayout(this);
-        dayHeader.setOrientation(LinearLayout.VERTICAL);
+        dayHeader.setOrientation(
+                landscape
+                        ? LinearLayout.HORIZONTAL
+                        : LinearLayout.VERTICAL
+        );
+
         dayHeader.setGravity(Gravity.CENTER);
-        dayHeader.setPadding(dp(5), dp(10), dp(5), dp(10));
+        dayHeader.setPadding(
+                dp(2),
+                landscape ? dp(3) : dp(10),
+                dp(2),
+                landscape ? dp(3) : dp(10)
+        );
 
         dayHeader.setBackground(
                 shape(
                         isToday ? navy : Color.rgb(242, 245, 251),
-                        14
+                        landscape ? 6 : 14
                 )
         );
 
         TextView name = text(
                 dayName,
-                13,
+                landscape ? 8 : 13,
                 isToday ? gold : navy,
                 true
         );
@@ -450,7 +650,7 @@ public class AgendaWeeklyView extends AppCompatActivity {
 
         TextView number = text(
                 String.valueOf(dayNumber),
-                22,
+                landscape ? 10 : 22,
                 isToday ? white : royalBlue,
                 true
         );
@@ -458,20 +658,29 @@ public class AgendaWeeklyView extends AppCompatActivity {
         number.setGravity(Gravity.CENTER);
 
         dayHeader.addView(name);
-        addSpace(dayHeader, 3);
-        dayHeader.addView(number);
 
+        if (!landscape) {
+            addSpace(dayHeader, 3);
+        }
+
+        dayHeader.addView(number);
         column.addView(dayHeader);
 
         TextView count = text(
                 tasks.size() + " مهمة",
-                10,
+                landscape ? 7 : 10,
                 muted,
                 false
         );
 
         count.setGravity(Gravity.CENTER);
-        count.setPadding(2, dp(9), 2, dp(9));
+
+        count.setPadding(
+                0,
+                landscape ? dp(2) : dp(9),
+                0,
+                landscape ? dp(2) : dp(9)
+        );
 
         column.addView(count);
 
@@ -479,21 +688,32 @@ public class AgendaWeeklyView extends AppCompatActivity {
 
             TextView empty = text(
                     "لا توجد مهام",
-                    11,
+                    landscape ? 7 : 11,
                     muted,
                     false
             );
 
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(4, dp(20), 4, dp(20));
+            empty.setPadding(
+                    dp(1),
+                    landscape ? dp(5) : dp(20),
+                    dp(1),
+                    landscape ? dp(5) : dp(20)
+            );
 
             column.addView(empty);
 
         } else {
 
             for (Task task : tasks) {
+
                 column.addView(createTaskCard(task));
-                addSpace(column, 8);
+
+                if (!landscape) {
+                    addSpace(column, 8);
+                } else {
+                    addSpace(column, 2);
+                }
             }
         }
 
@@ -509,12 +729,18 @@ public class AgendaWeeklyView extends AppCompatActivity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
 
-        card.setPadding(
-                dp(10),
-                dp(11),
-                dp(10),
-                dp(11)
-        );
+        if (landscape) {
+
+            card.setPadding(
+                    dp(3), dp(3), dp(3), dp(3)
+            );
+
+        } else {
+
+            card.setPadding(
+                    dp(10), dp(11), dp(10), dp(11)
+            );
+        }
 
         int accent = task.completed ? green : royalBlue;
 
@@ -524,68 +750,81 @@ public class AgendaWeeklyView extends AppCompatActivity {
                                 ? Color.rgb(240, 250, 247)
                                 : Color.rgb(246, 248, 253),
                         accent,
-                        14
+                        landscape ? 5 : 14
                 )
         );
 
         TextView status = text(
-                task.completed ? "✓ مكتملة" : "● مجدولة",
-                9,
+                task.completed ? "✓" : "●",
+                landscape ? 7 : 9,
                 accent,
                 true
         );
 
         card.addView(status);
-        addSpace(card, 7);
+
+        if (!landscape) {
+            addSpace(card, 7);
+        }
 
         TextView title = text(
                 safe(task.title),
-                13,
+                landscape ? 8 : 13,
                 task.completed ? green : navy,
                 true
         );
 
+        if (landscape) {
+            title.setMaxLines(3);
+            title.setGravity(Gravity.RIGHT);
+        }
+
         card.addView(title);
-        addSpace(card, 8);
 
         String time = formatTime(task);
 
         if (!time.isEmpty()) {
 
             TextView timeView = text(
-                    "◷ " + time,
-                    10,
+                    time,
+                    landscape ? 7 : 10,
                     royalBlue,
                     true
             );
 
             card.addView(timeView);
-            addSpace(card, 6);
         }
 
         if (!safe(task.school).isEmpty()) {
 
             TextView school = text(
-                    "▦ " + task.school,
-                    10,
+                    safe(task.school),
+                    landscape ? 7 : 10,
                     muted,
                     false
             );
 
+            if (landscape) {
+                school.setMaxLines(2);
+            }
+
             card.addView(school);
         }
 
-        TextView details = text(
-                "التفاصيل  ‹",
-                10,
-                royalBlue,
-                true
-        );
+        if (!landscape) {
 
-        details.setGravity(Gravity.END);
-        details.setPadding(0, dp(10), 0, 0);
+            TextView details = text(
+                    "التفاصيل  ‹",
+                    10,
+                    royalBlue,
+                    true
+            );
 
-        card.addView(details);
+            details.setGravity(Gravity.END);
+            details.setPadding(0, dp(10), 0, 0);
+
+            card.addView(details);
+        }
 
         card.setClickable(true);
         card.setFocusable(true);
@@ -737,7 +976,7 @@ public class AgendaWeeklyView extends AppCompatActivity {
         view.setTextSize(size);
         view.setTextColor(color);
         view.setGravity(Gravity.RIGHT);
-        view.setIncludeFontPadding(true);
+        view.setIncludeFontPadding(false);
 
         if (bold) {
             view.setTypeface(null, Typeface.BOLD);
@@ -750,13 +989,20 @@ public class AgendaWeeklyView extends AppCompatActivity {
 
         TextView view = text(
                 title,
-                10,
+                landscape ? 8 : 10,
                 white,
                 true
         );
 
         view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(9), dp(11), dp(9), dp(11));
+
+        view.setPadding(
+                dp(landscape ? 5 : 9),
+                dp(landscape ? 5 : 11),
+                dp(landscape ? 5 : 9),
+                dp(landscape ? 5 : 11)
+        );
+
         view.setBackground(shape(color, 12));
         view.setClickable(true);
         view.setFocusable(true);
@@ -775,74 +1021,75 @@ public class AgendaWeeklyView extends AppCompatActivity {
     }
 
     private GradientDrawable borderedShape(
-        int color,
-        int strokeColor,
-        int radius) {
+            int color,
+            int strokeColor,
+            int radius) {
 
-    GradientDrawable drawable = shape(color, radius);
-    drawable.setStroke(dp(1), strokeColor);
+        GradientDrawable drawable = shape(color, radius);
+        drawable.setStroke(dp(1), strokeColor);
 
-    return drawable;
-}
+        return drawable;
+    }
 
-private GradientDrawable gradient(
-        int first,
-        int second,
-        int radius) {
+    private GradientDrawable gradient(
+            int first,
+            int second,
+            int radius) {
 
-    GradientDrawable drawable =
-            new GradientDrawable(
-                    GradientDrawable.Orientation.TL_BR,
-                    new int[]{first, second}
-            );
+        GradientDrawable drawable =
+                new GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        new int[]{first, second}
+                );
 
-    drawable.setCornerRadius(dp(radius));
+        drawable.setCornerRadius(dp(radius));
 
-    return drawable;
-}
+        return drawable;
+    }
 
-private void addSpace(LinearLayout parent, int height) {
+    private void addSpace(LinearLayout parent, int height) {
 
-    parent.addView(
-            new View(this),
-            new LinearLayout.LayoutParams(
-                    1,
-                    dp(height)
-            )
-    );
-}
+        parent.addView(
+                new View(this),
+                new LinearLayout.LayoutParams(
+                        1,
+                        dp(height)
+                )
+        );
+    }
 
-private int dp(int value) {
+    private int dp(int value) {
 
-    return (int) (
-            value * getResources()
-                    .getDisplayMetrics().density
-    );
-}
+        return (int) (
+                value * getResources()
+                        .getDisplayMetrics().density
+        );
+    }
 
-private void showDatabaseError() {
+    private void showDatabaseError() {
 
-    ToastMessage.show(
-            this,
-            "تعذر تحميل مهام هذا الأسبوع"
-    );
-}
-
+        ToastMessage.show(
+                this,
+                "تعذر تحميل مهام هذا الأسبوع"
+        );
+    }
 // =========================================
-// SIMPLE TOAST
-// =========================================
+    // SIMPLE TOAST
+    // =========================================
 
-private static class ToastMessage {
+    private static class ToastMessage {
 
-    static void show(
-            android.content.Context context,
-            String message) {
+        static void show(
+                android.content.Context context,
+                String message) {
 
-        android.widget.Toast.makeText(
-                context,
-                message,
-                android.widget.Toast.LENGTH_LONG
-        ).show();
+            android.widget.Toast.makeText(
+                    context,
+                    message,
+                    android.widget.Toast.LENGTH_LONG
+            ).show();
+        }
     }
 }
-}
+
+ 
