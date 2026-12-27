@@ -52,7 +52,7 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    // شاشة الترحيب المعتمدة على الصورة
+    // شاشة الترحيب
 
     private void showWelcome() {
         FrameLayout root = new FrameLayout(this);
@@ -148,10 +148,168 @@ public class MainActivity extends AppCompatActivity {
         setContentView(home);
     }
 
-    // الأجندة اليومية
+    // اختيار الأجندة
 
     private void showAgenda() {
+
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        layout.setPadding(dp(18), dp(12), dp(18), dp(12));
+        layout.setBackgroundColor(background);
+
+        TextView subtitle = text(
+                "اختر طريقة عرض وتنظيم مهامك",
+                13,
+                Color.GRAY,
+                false
+        );
+
+        subtitle.setGravity(Gravity.CENTER);
+        layout.addView(subtitle);
+
+        addSpace(layout, 18);
+
+        addAgendaOption(
+                layout,
+                "الأجندة اليومية",
+                "إدارة المهام والمواعيد والإضافة والتعديل",
+                "☷",
+                blue,
+                this::openDailyAgenda
+        );
+
+        addSpace(layout, 12);
+
+        addAgendaOption(
+                layout,
+                "الجدول الأسبوعي",
+                "عرض مهام سبعة أيام في لوحة أسبوعية منظمة",
+                "▦",
+                purple,
+                this::openWeeklyAgenda
+        );
+
+        addSpace(layout, 10);
+
+        new AlertDialog.Builder(this)
+                .setTitle("الأجندة اليومية")
+                .setView(layout)
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
+    private void addAgendaOption(
+            LinearLayout parent,
+            String title,
+            String description,
+            String symbol,
+            int color,
+            Runnable action) {
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        card.setPadding(dp(14), dp(16), dp(14), dp(16));
+        card.setBackground(agendaCardBackground(color));
+        card.setElevation(dp(3));
+        card.setClickable(true);
+        card.setFocusable(true);
+
+        TextView icon = text(
+                symbol,
+                28,
+                color,
+                true
+        );
+
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(shape(Color.WHITE, 14));
+
+        LinearLayout.LayoutParams iconParams =
+                new LinearLayout.LayoutParams(
+                        dp(55),
+                        dp(55)
+                );
+
+        iconParams.setMargins(0, 0, dp(12), 0);
+        card.addView(icon, iconParams);
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView heading = text(
+                title,
+                16,
+                navy,
+                true
+        );
+
+        TextView descriptionView = text(
+                description,
+                11,
+                Color.rgb(105, 115, 135),
+                false
+        );
+
+        descriptionView.setPadding(0, dp(5), 0, 0);
+
+        details.addView(heading);
+        details.addView(descriptionView);
+
+        card.addView(
+                details,
+                new LinearLayout.LayoutParams(
+                        0,
+                        -2,
+                        1
+                )
+        );
+
+        TextView arrow = text(
+                "‹",
+                28,
+                color,
+                true
+        );
+
+        arrow.setGravity(Gravity.CENTER);
+        card.addView(arrow);
+
+        card.setOnClickListener(v -> action.run());
+
+        parent.addView(
+                card,
+                new LinearLayout.LayoutParams(
+                        -1,
+                        -2
+                )
+        );
+    }
+
+    private GradientDrawable agendaCardBackground(int color) {
+
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(white);
+        drawable.setCornerRadius(dp(18));
+        drawable.setStroke(dp(1), color);
+
+        return drawable;
+    }
+
+    private void openDailyAgenda() {
         new AgendaManager(this).showTasks();
+    }
+
+    private void openWeeklyAgenda() {
+        startActivity(
+                new android.content.Intent(
+                        this,
+                        AgendaWeeklyView.class
+                )
+        );
     }
 
     private void showSchoolsForIndividual() {
