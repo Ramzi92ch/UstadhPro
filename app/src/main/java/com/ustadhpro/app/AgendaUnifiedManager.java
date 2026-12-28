@@ -5,6 +5,7 @@ import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.ContentValues;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
@@ -39,6 +40,8 @@ public class AgendaUnifiedManager {
     private LinearLayout content;
     private LinearLayout filterBar;
 
+    private ScrollView mainScrollView;
+
     private Button dailyTab;
     private Button weeklyTab;
     private Button addButton;
@@ -47,6 +50,8 @@ public class AgendaUnifiedManager {
     private int dailyFilter = 0;
 
     private Calendar selectedWeek;
+
+    private long selectedSchoolId = -1;
 
     private static final int DAILY = 0;
     private static final int WEEKLY = 1;
@@ -86,6 +91,17 @@ public class AgendaUnifiedManager {
     private static final int BORDER =
             Color.rgb(233, 237, 244);
 
+    // ألوان بطاقات الجدول الأسبوعي
+
+    private static final int UPCOMING_COLOR =
+            Color.rgb(155, 215, 245);
+
+    private static final int COMPLETED_COLOR =
+            Color.rgb(125, 215, 155);
+
+    private static final int OVERDUE_COLOR =
+            Color.rgb(245, 145, 145);
+
 
     // ==============================
     // نموذج المهمة
@@ -116,6 +132,7 @@ public class AgendaUnifiedManager {
         String name;
 
         SchoolItem(long id, String name) {
+
             this.id = id;
             this.name = name;
         }
@@ -142,6 +159,19 @@ public class AgendaUnifiedManager {
 
 
     // ==============================
+    // تحديد اتجاه الشاشة
+    // ==============================
+
+    private boolean isLandscape() {
+
+        return context.getResources()
+                .getConfiguration()
+                .orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+    }
+
+
+    // ==============================
     // فتح الأجندة الموحدة
     // ==============================
 
@@ -157,6 +187,8 @@ public class AgendaUnifiedManager {
 
     private void buildMainWindow() {
 
+        boolean landscape = isLandscape();
+
         root = new LinearLayout(context);
 
         root.setOrientation(LinearLayout.VERTICAL);
@@ -164,10 +196,10 @@ public class AgendaUnifiedManager {
         root.setBackgroundColor(BACKGROUND);
 
         root.setPadding(
-                dp(16),
-                dp(14),
-                dp(16),
-                dp(12)
+                dp(landscape ? 9 : 16),
+                dp(landscape ? 5 : 14),
+                dp(landscape ? 9 : 16),
+                dp(landscape ? 5 : 12)
         );
 
 
@@ -179,7 +211,7 @@ public class AgendaUnifiedManager {
 
         header.setTextColor(NAVY);
 
-        header.setTextSize(21);
+        header.setTextSize(landscape ? 16 : 21);
 
         header.setTypeface(
                 Typeface.DEFAULT,
@@ -192,7 +224,7 @@ public class AgendaUnifiedManager {
                 header,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(48)
+                        dp(landscape ? 30 : 48)
                 )
         );
 
@@ -210,20 +242,28 @@ public class AgendaUnifiedManager {
         );
 
         tabs.setPadding(
-                dp(4),
-                dp(4),
-                dp(4),
-                dp(4)
+                dp(3),
+                dp(3),
+                dp(3),
+                dp(3)
         );
 
-        dailyTab = button("العرض اليومي", ROYAL_BLUE, WHITE);
+        dailyTab = button(
+                "العرض اليومي",
+                ROYAL_BLUE,
+                WHITE
+        );
 
-        weeklyTab = button("العرض الأسبوعي", WHITE, NAVY);
+        weeklyTab = button(
+                "العرض الأسبوعي",
+                WHITE,
+                NAVY
+        );
 
         LinearLayout.LayoutParams tabParams =
                 new LinearLayout.LayoutParams(
                         0,
-                        dp(43),
+                        dp(landscape ? 32 : 43),
                         1
                 );
 
@@ -241,10 +281,10 @@ public class AgendaUnifiedManager {
         LinearLayout.LayoutParams tabsParams =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(51)
+                        dp(landscape ? 38 : 51)
                 );
 
-        tabsParams.topMargin = dp(12);
+        tabsParams.topMargin = dp(landscape ? 3 : 12);
 
         root.addView(tabs, tabsParams);
 
@@ -276,19 +316,23 @@ public class AgendaUnifiedManager {
         LinearLayout.LayoutParams filterParams =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(44)
+                        dp(landscape ? 35 : 44)
                 );
 
-        filterParams.topMargin = dp(10);
+        filterParams.topMargin = dp(landscape ? 3 : 10);
 
         root.addView(filterBar, filterParams);
 
 
         // مساحة المحتوى
 
-        ScrollView scrollView = new ScrollView(context);
+        mainScrollView = new ScrollView(context);
 
-        scrollView.setFillViewport(true);
+        mainScrollView.setFillViewport(true);
+
+        mainScrollView.setVerticalScrollBarEnabled(false);
+
+        mainScrollView.setHorizontalScrollBarEnabled(false);
 
         content = new LinearLayout(context);
 
@@ -296,12 +340,12 @@ public class AgendaUnifiedManager {
 
         content.setPadding(
                 0,
-                dp(8),
+                dp(landscape ? 2 : 8),
                 0,
-                dp(8)
+                dp(landscape ? 2 : 8)
         );
 
-        scrollView.addView(content);
+        mainScrollView.addView(content);
 
         LinearLayout.LayoutParams scrollParams =
                 new LinearLayout.LayoutParams(
@@ -310,9 +354,9 @@ public class AgendaUnifiedManager {
                         1
                 );
 
-        scrollParams.topMargin = dp(5);
+        scrollParams.topMargin = dp(landscape ? 2 : 5);
 
-        root.addView(scrollView, scrollParams);
+        root.addView(mainScrollView, scrollParams);
 
 
         // زر الإضافة الوحيد
@@ -326,10 +370,10 @@ public class AgendaUnifiedManager {
         LinearLayout.LayoutParams addParams =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(52)
+                        dp(landscape ? 38 : 52)
                 );
 
-        addParams.topMargin = dp(10);
+        addParams.topMargin = dp(landscape ? 3 : 10);
 
         root.addView(addButton, addParams);
 
@@ -344,10 +388,13 @@ public class AgendaUnifiedManager {
 
         if (mainDialog.getWindow() != null) {
 
+            int screenHeight = context.getResources()
+                    .getDisplayMetrics()
+                    .heightPixels;
+
             mainDialog.getWindow().setLayout(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    (int) (context.getResources()
-                            .getDisplayMetrics().heightPixels * 0.88)
+                    (int) (screenHeight * (landscape ? 0.96 : 0.88))
             );
 
             mainDialog.getWindow().setBackgroundDrawable(
@@ -370,6 +417,12 @@ public class AgendaUnifiedManager {
         content.removeAllViews();
 
         filterBar.removeAllViews();
+
+        filterBar.setVisibility(
+                currentView == DAILY
+                        ? View.VISIBLE
+                        : View.GONE
+        );
 
         dailyTab.setBackground(
                 rounded(
@@ -461,7 +514,6 @@ public class AgendaUnifiedManager {
         for (AgendaTask task : tasks) {
 
             if (matchesDailyFilter(task)) {
-
                 count++;
             }
         }
@@ -469,9 +521,7 @@ public class AgendaUnifiedManager {
 
         TextView summary = new TextView(context);
 
-        summary.setText(
-                "عدد المهام: " + count
-        );
+        summary.setText("عدد المهام: " + count);
 
         summary.setTextColor(DEEP_BLUE);
 
@@ -538,14 +588,12 @@ public class AgendaUnifiedManager {
     private boolean matchesDailyFilter(AgendaTask task) {
 
         if (dailyFilter == FILTER_ALL) {
-
             return true;
         }
 
         String today = dateString(Calendar.getInstance());
 
         if (dailyFilter == FILTER_TODAY) {
-
             return task.date.equals(today);
         }
 
@@ -585,6 +633,8 @@ public class AgendaUnifiedManager {
 
     private void renderWeekly() {
 
+        boolean landscape = isLandscape();
+
         LinearLayout navigation = new LinearLayout(context);
 
         navigation.setOrientation(LinearLayout.HORIZONTAL);
@@ -600,7 +650,7 @@ public class AgendaUnifiedManager {
         LinearLayout.LayoutParams navParams =
                 new LinearLayout.LayoutParams(
                         0,
-                        dp(40),
+                        dp(landscape ? 30 : 40),
                         1
                 );
 
@@ -619,7 +669,7 @@ public class AgendaUnifiedManager {
 
         weekTitle.setTextColor(NAVY);
 
-        weekTitle.setTextSize(15);
+        weekTitle.setTextSize(landscape ? 11 : 15);
 
         weekTitle.setTypeface(
                 Typeface.DEFAULT,
@@ -630,9 +680,9 @@ public class AgendaUnifiedManager {
 
         weekTitle.setPadding(
                 0,
-                dp(12),
+                dp(landscape ? 2 : 12),
                 0,
-                dp(12)
+                dp(landscape ? 2 : 12)
         );
 
         content.addView(weekTitle);
@@ -640,10 +690,7 @@ public class AgendaUnifiedManager {
 
         previous.setOnClickListener(v -> {
 
-            selectedWeek.add(
-                    Calendar.DAY_OF_MONTH,
-                    -7
-            );
+            selectedWeek.add(Calendar.DAY_OF_MONTH, -7);
 
             renderContent();
         });
@@ -651,10 +698,7 @@ public class AgendaUnifiedManager {
 
         next.setOnClickListener(v -> {
 
-            selectedWeek.add(
-                    Calendar.DAY_OF_MONTH,
-                    7
-            );
+            selectedWeek.add(Calendar.DAY_OF_MONTH, 7);
 
             renderContent();
         });
@@ -670,23 +714,6 @@ public class AgendaUnifiedManager {
         });
 
 
-        HorizontalScrollView horizontal =
-                new HorizontalScrollView(context);
-
-        horizontal.setHorizontalScrollBarEnabled(false);
-
-        LinearLayout daysContainer =
-                new LinearLayout(context);
-
-        daysContainer.setOrientation(
-                LinearLayout.HORIZONTAL
-        );
-
-        daysContainer.setLayoutDirection(
-                View.LAYOUT_DIRECTION_RTL
-        );
-
-
         String[] dayNames = {
                 "الأحد",
                 "الإثنين",
@@ -698,6 +725,31 @@ public class AgendaUnifiedManager {
         };
 
 
+        LinearLayout daysContainer =
+                new LinearLayout(context);
+
+        daysContainer.setOrientation(
+                LinearLayout.HORIZONTAL
+        );
+
+        daysContainer.setGravity(Gravity.TOP);
+
+        daysContainer.setLayoutDirection(
+                View.LAYOUT_DIRECTION_RTL
+        );
+
+
+        LinearLayout.LayoutParams daysParams =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        landscape ? 0 : ViewGroup.LayoutParams.WRAP_CONTENT
+                );
+
+        if (landscape) {
+            daysParams.weight = 1;
+        }
+
+
         for (int i = 0; i < 7; i++) {
 
             Calendar day = (Calendar) selectedWeek.clone();
@@ -706,6 +758,10 @@ public class AgendaUnifiedManager {
 
             String date = dateString(day);
 
+            ArrayList<AgendaTask> tasks =
+                    getTasksForDate(date);
+
+
             LinearLayout dayColumn =
                     new LinearLayout(context);
 
@@ -713,28 +769,33 @@ public class AgendaUnifiedManager {
                     LinearLayout.VERTICAL
             );
 
+            dayColumn.setGravity(Gravity.TOP);
+
             dayColumn.setPadding(
-                    dp(5),
-                    dp(8),
-                    dp(5),
-                    dp(8)
+                    dp(landscape ? 2 : 5),
+                    dp(landscape ? 3 : 8),
+                    dp(landscape ? 2 : 5),
+                    dp(landscape ? 3 : 8)
             );
 
             dayColumn.setBackground(
-                    rounded(WHITE, dp(12))
+                    rounded(WHITE, dp(landscape ? 6 : 12))
             );
 
             LinearLayout.LayoutParams columnParams =
                     new LinearLayout.LayoutParams(
-                            dp(158),
-                            ViewGroup.LayoutParams.WRAP_CONTENT
+                            0,
+                            landscape
+                                    ? ViewGroup.LayoutParams.MATCH_PARENT
+                                    : ViewGroup.LayoutParams.WRAP_CONTENT,
+                            1
                     );
 
             columnParams.setMargins(
-                    dp(4),
-                    dp(4),
-                    dp(4),
-                    dp(8)
+                    dp(landscape ? 1 : 4),
+                    dp(landscape ? 1 : 4),
+                    dp(landscape ? 1 : 4),
+                    dp(landscape ? 1 : 8)
             );
 
             daysContainer.addView(
@@ -743,15 +804,17 @@ public class AgendaUnifiedManager {
             );
 
 
+            // رأس اليوم
+
             TextView dayHeader = new TextView(context);
 
             dayHeader.setText(
-                    dayNames[i] + "\n" + date
+                    dayNames[i] + "\n" + date.substring(5)
             );
 
             dayHeader.setTextColor(NAVY);
 
-            dayHeader.setTextSize(13);
+            dayHeader.setTextSize(landscape ? 9 : 13);
 
             dayHeader.setTypeface(
                     Typeface.DEFAULT,
@@ -762,15 +825,15 @@ public class AgendaUnifiedManager {
 
             dayHeader.setPadding(
                     0,
-                    dp(5),
+                    dp(landscape ? 2 : 5),
                     0,
-                    dp(10)
+                    dp(landscape ? 3 : 10)
             );
 
             dayColumn.addView(dayHeader);
 
 
-            ArrayList<AgendaTask> tasks = getTasksForDate(date);
+            // قائمة مهام اليوم
 
             if (tasks.isEmpty()) {
 
@@ -780,15 +843,15 @@ public class AgendaUnifiedManager {
 
                 empty.setTextColor(MUTED);
 
-                empty.setTextSize(12);
+                empty.setTextSize(landscape ? 8 : 12);
 
                 empty.setGravity(Gravity.CENTER);
 
                 empty.setPadding(
-                        dp(3),
-                        dp(15),
-                        dp(3),
-                        dp(15)
+                        dp(2),
+                        dp(landscape ? 4 : 15),
+                        dp(2),
+                        dp(landscape ? 4 : 15)
                 );
 
                 dayColumn.addView(empty);
@@ -798,32 +861,238 @@ public class AgendaUnifiedManager {
                 for (AgendaTask task : tasks) {
 
                     dayColumn.addView(
-                            createTaskCard(task)
+                            createWeeklyTaskCard(task)
                     );
                 }
             }
         }
 
 
-        horizontal.addView(daysContainer);
+        if (landscape) {
 
-        content.addView(horizontal);
+            // الأيام السبعة في صف واحد
 
-        TextView hint = new TextView(context);
+            content.addView(
+                    daysContainer,
+                    daysParams
+            );
 
-        hint.setText(
-                "اسحب أفقياً للتنقل بين أيام الأسبوع"
+        } else {
+
+            // العرض العمودي كما كان
+
+            HorizontalScrollView horizontal =
+                    new HorizontalScrollView(context);
+
+            horizontal.setHorizontalScrollBarEnabled(false);
+
+            horizontal.setFillViewport(false);
+
+            horizontal.addView(daysContainer);
+
+            content.addView(horizontal);
+
+            TextView hint = new TextView(context);
+
+            hint.setText(
+                    "اسحب أفقياً للتنقل بين أيام الأسبوع"
+            );
+
+            hint.setTextColor(MUTED);
+
+            hint.setTextSize(11);
+
+            hint.setGravity(Gravity.CENTER);
+
+            hint.setPadding(0, dp(5), 0, dp(5));
+
+            content.addView(hint);
+        }
+    }
+
+
+    // ==============================
+    // بطاقة المهمة في الجدول الأسبوعي
+    // ==============================
+
+    private View createWeeklyTaskCard(AgendaTask task) {
+
+        boolean landscape = isLandscape();
+
+        LinearLayout card = new LinearLayout(context);
+
+        card.setOrientation(LinearLayout.VERTICAL);
+
+        card.setGravity(Gravity.CENTER);
+
+        card.setPadding(
+                dp(landscape ? 2 : 8),
+                dp(landscape ? 3 : 8),
+                dp(landscape ? 2 : 8),
+                dp(landscape ? 3 : 8)
         );
 
-        hint.setTextColor(MUTED);
+        card.setBackground(
+                rounded(
+                        getWeeklyTaskColor(task),
+                        dp(landscape ? 4 : 9)
+                )
+        );
 
-        hint.setTextSize(11);
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                );
 
-        hint.setGravity(Gravity.CENTER);
+        params.setMargins(
+                0,
+                dp(landscape ? 1 : 3),
+                0,
+                dp(landscape ? 1 : 4)
+        );
 
-        hint.setPadding(0, dp(5), 0, dp(5));
+        card.setElevation(dp(landscape ? 0 : 1));
 
-        content.addView(hint);
+
+        // عنوان المهمة فقط
+
+        TextView title = new TextView(context);
+
+        title.setText(task.title);
+
+        title.setTextColor(NAVY);
+
+        title.setTextSize(landscape ? 8 : 13);
+
+        title.setTypeface(
+                Typeface.DEFAULT,
+                Typeface.BOLD
+        );
+
+        title.setGravity(Gravity.CENTER);
+
+        title.setMaxLines(landscape ? 3 : 4);
+
+        title.setEllipsize(
+                android.text.TextUtils.TruncateAt.END
+        );
+
+        card.addView(
+                title,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+        );
+
+
+        // التوقيت فقط
+
+        String time = "";
+
+        if (!task.start.isEmpty()) {
+
+            time = task.start;
+
+            if (!task.end.isEmpty()) {
+                time += " - " + task.end;
+            }
+
+        } else if (!task.end.isEmpty()) {
+
+            time = task.end;
+        }
+
+        if (!time.isEmpty()) {
+
+            TextView timing = new TextView(context);
+
+            timing.setText(time);
+
+            timing.setTextColor(DEEP_BLUE);
+
+            timing.setTextSize(landscape ? 7 : 11);
+
+            timing.setGravity(Gravity.CENTER);
+
+            timing.setSingleLine(true);
+
+            timing.setPadding(
+                    0,
+                    dp(landscape ? 1 : 3),
+                    0,
+                    0
+            );
+
+            card.addView(timing);
+        }
+
+
+        card.setOnClickListener(v -> showTaskDetails(task));
+
+        card.setLayoutParams(params);
+
+        return card;
+    }
+
+
+    // ==============================
+    // تحديد لون بطاقة المهمة الأسبوعية
+    // ==============================
+
+    private int getWeeklyTaskColor(AgendaTask task) {
+
+        if (task.completed) {
+            return COMPLETED_COLOR;
+        }
+
+        Calendar taskDate = parseDate(task.date);
+
+        if (taskDate == null) {
+            return UPCOMING_COLOR;
+        }
+
+        Calendar now = Calendar.getInstance();
+
+        Calendar taskMoment = (Calendar) taskDate.clone();
+
+        if (!task.start.isEmpty()
+                && task.start.matches("\\d{2}:\\d{2}")) {
+
+            try {
+
+                int hour = Integer.parseInt(
+                        task.start.substring(0, 2)
+                );
+
+                int minute = Integer.parseInt(
+                        task.start.substring(3, 5)
+                );
+
+                taskMoment.set(Calendar.HOUR_OF_DAY, hour);
+
+                taskMoment.set(Calendar.MINUTE, minute);
+
+            } catch (Exception ignored) {
+            }
+
+        } else {
+
+            taskMoment.set(Calendar.HOUR_OF_DAY, 23);
+
+            taskMoment.set(Calendar.MINUTE, 59);
+        }
+
+        taskMoment.set(Calendar.SECOND, 0);
+
+        taskMoment.set(Calendar.MILLISECOND, 0);
+
+        if (taskMoment.after(now)) {
+            return UPCOMING_COLOR;
+        }
+
+        return OVERDUE_COLOR;
     }
 
 
@@ -841,10 +1110,8 @@ public class AgendaUnifiedManager {
 
         return dateString(start) + "  —  " + dateString(end);
     }
-
-
-    // ==============================
-    // بطاقة المهمة
+        // ==============================
+    // بطاقة المهمة في العرض اليومي
     // ==============================
 
     private View createTaskCard(AgendaTask task) {
@@ -908,7 +1175,6 @@ public class AgendaUnifiedManager {
             String value = task.start;
 
             if (!task.end.isEmpty()) {
-
                 value += " - " + task.end;
             }
 
@@ -959,10 +1225,7 @@ public class AgendaUnifiedManager {
         card.addView(status);
 
 
-        card.setOnClickListener(v -> {
-
-            showTaskDetails(task);
-        });
+        card.setOnClickListener(v -> showTaskDetails(task));
 
         card.setLayoutParams(cardParams);
 
@@ -992,22 +1255,18 @@ public class AgendaUnifiedManager {
         addDetail(layout, "التاريخ", task.date);
 
         if (!task.start.isEmpty()) {
-
             addDetail(layout, "وقت البداية", task.start);
         }
 
         if (!task.end.isEmpty()) {
-
             addDetail(layout, "وقت النهاية", task.end);
         }
 
         if (!task.school.isEmpty()) {
-
             addDetail(layout, "المؤسسة", task.school);
         }
 
         if (!task.notes.isEmpty()) {
-
             addDetail(layout, "الملاحظات", task.notes);
         }
 
@@ -1034,10 +1293,7 @@ public class AgendaUnifiedManager {
 
         completeParams.topMargin = dp(10);
 
-        layout.addView(
-                completeButton,
-                completeParams
-        );
+        layout.addView(completeButton, completeParams);
 
 
         AlertDialog details = new AlertDialog.Builder(context)
@@ -1111,11 +1367,11 @@ public class AgendaUnifiedManager {
 
         layout.addView(text);
     }
-        // ==============================
+
+
+    // ==============================
     // نموذج إضافة وتعديل المهمة
     // ==============================
-
-    private long selectedSchoolId = -1;
 
     private void showTaskForm(Long taskId) {
 
@@ -1126,7 +1382,6 @@ public class AgendaUnifiedManager {
         selectedSchoolId = -1;
 
         if (oldTask != null) {
-
             selectedSchoolId = getSchoolId(taskId);
         }
 
@@ -1194,7 +1449,6 @@ public class AgendaUnifiedManager {
             );
 
             if (calendar == null) {
-
                 calendar = Calendar.getInstance();
             }
 
@@ -1208,9 +1462,7 @@ public class AgendaUnifiedManager {
 
                         result.set(year, month, day);
 
-                        dateInput.setText(
-                                dateString(result)
-                        );
+                        dateInput.setText(dateString(result));
                     },
                     selected.get(Calendar.YEAR),
                     selected.get(Calendar.MONTH),
@@ -1219,22 +1471,11 @@ public class AgendaUnifiedManager {
         });
 
 
-        startInput.setOnClickListener(v -> {
+        startInput.setOnClickListener(v -> chooseTime(startInput));
 
-            chooseTime(startInput);
-        });
+        endInput.setOnClickListener(v -> chooseTime(endInput));
 
-
-        endInput.setOnClickListener(v -> {
-
-            chooseTime(endInput);
-        });
-
-
-        schoolInput.setOnClickListener(v -> {
-
-            showSchoolPicker(schoolInput);
-        });
+        schoolInput.setOnClickListener(v -> showSchoolPicker(schoolInput));
 
 
         layout.addView(titleInput);
@@ -1290,15 +1531,13 @@ public class AgendaUnifiedManager {
 
                         if (title.isEmpty()) {
 
-                            titleInput.setError(
-                                    "أدخل عنوان المهمة"
-                            );
+                            titleInput.setError("أدخل عنوان المهمة");
 
                             return;
                         }
 
-                        if (date.isEmpty()
-                                || parseDate(date) == null) {
+
+                        if (date.isEmpty() || parseDate(date) == null) {
 
                             Toast.makeText(
                                     context,
@@ -1308,6 +1547,7 @@ public class AgendaUnifiedManager {
 
                             return;
                         }
+
 
                         if (!start.isEmpty()
                                 && !end.isEmpty()
@@ -1359,7 +1599,6 @@ public class AgendaUnifiedManager {
         names[0] = "بدون مؤسسة";
 
         for (int i = 0; i < schools.size(); i++) {
-
             names[i + 1] = schools.get(i).name;
         }
 
@@ -1437,708 +1676,389 @@ public class AgendaUnifiedManager {
                 true
         ).show();
     }
-
-
-    // ==============================
+        // ==============================
     // قراءة جميع المهام
     // ==============================
 
     private ArrayList<AgendaTask> getTasks() {
-
         ArrayList<AgendaTask> tasks = new ArrayList<>();
 
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
+        SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
-        Cursor cursor = null;
+        Cursor cursor = db.rawQuery(
+                "SELECT a.*, s.name AS school_name " +
+                "FROM agenda_tasks a " +
+                "LEFT JOIN schools s ON a.school_id = s.id " +
+                "ORDER BY a.task_date ASC, " +
+                "CASE WHEN a.start_time IS NULL OR a.start_time = '' THEN 1 ELSE 0 END, " +
+                "a.start_time ASC, a.id ASC",
+                null
+        );
 
         try {
-
-            cursor = db.rawQuery(
-                    "SELECT a.id, a.title, a.task_date, " +
-                            "a.start_time, a.end_time, " +
-                            "a.notes, a.is_completed, " +
-                            "COALESCE(s.name, '') " +
-                            "FROM agenda_tasks a " +
-                            "LEFT JOIN schools s " +
-                            "ON a.school_id = s.id " +
-                            "ORDER BY a.task_date ASC, " +
-                            "CASE WHEN a.start_time IS NULL " +
-                            "OR a.start_time = '' THEN 1 ELSE 0 END, " +
-                            "a.start_time ASC, a.id ASC",
-                    null
-            );
-
             while (cursor.moveToNext()) {
-
                 tasks.add(readTask(cursor));
             }
-
-        } catch (Exception e) {
-
-            Toast.makeText(
-                    context,
-                    "تعذر قراءة المهام: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
-
         } finally {
-
-            if (cursor != null) cursor.close();
+            cursor.close();
         }
 
         return tasks;
     }
 
-
-    // ==============================
-    // قراءة مهمة واحدة
-    // ==============================
-
     private AgendaTask getTask(long id) {
+        SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-
-        Cursor cursor = null;
+        Cursor cursor = db.rawQuery(
+                "SELECT a.*, s.name AS school_name " +
+                "FROM agenda_tasks a " +
+                "LEFT JOIN schools s ON a.school_id = s.id " +
+                "WHERE a.id = ?",
+                new String[]{String.valueOf(id)}
+        );
 
         try {
-
-            cursor = db.rawQuery(
-                    "SELECT a.id, a.title, a.task_date, " +
-                            "a.start_time, a.end_time, " +
-                            "a.notes, a.is_completed, " +
-                            "COALESCE(s.name, '') " +
-                            "FROM agenda_tasks a " +
-                            "LEFT JOIN schools s " +
-                            "ON a.school_id = s.id " +
-                            "WHERE a.id = ?",
-                    new String[]{String.valueOf(id)}
-            );
-
             if (cursor.moveToFirst()) {
-
                 return readTask(cursor);
             }
-
-        } catch (Exception e) {
-
-            e.printStackTrace();
-
         } finally {
-
-            if (cursor != null) cursor.close();
+            cursor.close();
         }
 
         return null;
     }
 
-
-    // ==============================
-    // استخراج بيانات المهمة
-    // ==============================
-
     private AgendaTask readTask(Cursor cursor) {
-
         AgendaTask task = new AgendaTask();
 
-        task.id = cursor.getLong(0);
+        task.id = cursor.getLong(cursor.getColumnIndexOrThrow("id"));
+        task.title = cursor.getString(cursor.getColumnIndexOrThrow("title"));
+        task.date = cursor.getString(cursor.getColumnIndexOrThrow("task_date"));
+        task.startTime = cursor.getString(cursor.getColumnIndexOrThrow("start_time"));
+        task.endTime = cursor.getString(cursor.getColumnIndexOrThrow("end_time"));
 
-        task.title = cursor.getString(1);
+        int schoolIndex = cursor.getColumnIndexOrThrow("school_id");
+        task.schoolId = cursor.isNull(schoolIndex)
+                ? null
+                : cursor.getLong(schoolIndex);
 
-        task.date = safe(cursor.getString(2));
+        task.schoolName = cursor.getString(
+                cursor.getColumnIndexOrThrow("school_name")
+        );
 
-        task.start = safe(cursor.getString(3));
+        task.notes = cursor.getString(cursor.getColumnIndexOrThrow("notes"));
 
-        task.end = safe(cursor.getString(4));
-
-        task.notes = safe(cursor.getString(5));
-
-        task.completed = cursor.getInt(6) == 1;
-
-        task.school = safe(cursor.getString(7));
+        task.completed = cursor.getInt(
+                cursor.getColumnIndexOrThrow("is_completed")
+        ) == 1;
 
         return task;
     }
 
-
-    // ==============================
-    // قراءة مهام يوم معين
-    // ==============================
-
     private ArrayList<AgendaTask> getTasksForDate(String date) {
+        ArrayList<AgendaTask> tasks = new ArrayList<>();
 
-        ArrayList<AgendaTask> result = new ArrayList<>();
+        SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
-        for (AgendaTask task : getTasks()) {
-
-            if (task.date.equals(date)) {
-
-                result.add(task);
-            }
-        }
-
-        return result;
-    }
-
-
-    // ==============================
-    // قراءة المؤسسات
-    // ==============================
-
-    private ArrayList<SchoolItem> getSchools() {
-
-        ArrayList<SchoolItem> schools = new ArrayList<>();
-
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-
-        Cursor cursor = null;
+        Cursor cursor = db.rawQuery(
+                "SELECT a.*, s.name AS school_name " +
+                "FROM agenda_tasks a " +
+                "LEFT JOIN schools s ON a.school_id = s.id " +
+                "WHERE a.task_date = ? " +
+                "ORDER BY CASE WHEN a.start_time IS NULL OR a.start_time = '' " +
+                "THEN 1 ELSE 0 END, a.start_time ASC, a.id ASC",
+                new String[]{date}
+        );
 
         try {
-
-            cursor = db.rawQuery(
-                    "SELECT id, name FROM schools ORDER BY name ASC",
-                    null
-            );
-
             while (cursor.moveToNext()) {
-
-                schools.add(
-                        new SchoolItem(
-                                cursor.getLong(0),
-                                cursor.getString(1)
-                        )
-                );
+                tasks.add(readTask(cursor));
             }
-
-        } catch (Exception e) {
-
-            e.printStackTrace();
-
         } finally {
+            cursor.close();
+        }
 
-            if (cursor != null) cursor.close();
+        return tasks;
+    }
+
+    private ArrayList<SchoolItem> getSchools() {
+        ArrayList<SchoolItem> schools = new ArrayList<>();
+
+        SQLiteDatabase db = databaseHelper.getReadableDatabase();
+
+        Cursor cursor = db.rawQuery(
+                "SELECT id, name FROM schools ORDER BY name COLLATE NOCASE ASC",
+                null
+        );
+
+        try {
+            while (cursor.moveToNext()) {
+                schools.add(new SchoolItem(
+                        cursor.getLong(0),
+                        cursor.getString(1)
+                ));
+            }
+        } finally {
+            cursor.close();
         }
 
         return schools;
     }
 
+    private Long getSchoolId(long taskId) {
+        SQLiteDatabase db = databaseHelper.getReadableDatabase();
 
-    // ==============================
-    // الحصول على معرف المؤسسة للمهمة
-    // ==============================
-
-    private long getSchoolId(long taskId) {
-
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-
-        Cursor cursor = null;
+        Cursor cursor = db.rawQuery(
+                "SELECT school_id FROM agenda_tasks WHERE id = ?",
+                new String[]{String.valueOf(taskId)}
+        );
 
         try {
-
-            cursor = db.rawQuery(
-                    "SELECT school_id FROM agenda_tasks WHERE id = ?",
-                    new String[]{String.valueOf(taskId)}
-            );
-
             if (cursor.moveToFirst() && !cursor.isNull(0)) {
-
                 return cursor.getLong(0);
             }
-
-        } catch (Exception e) {
-
-            e.printStackTrace();
-
         } finally {
-
-            if (cursor != null) cursor.close();
+            cursor.close();
         }
 
-        return -1;
+        return null;
     }
-
 
     // ==============================
     // حفظ المهمة
     // ==============================
 
-    private boolean saveTask(
+    private void saveTask(
             Long taskId,
             String title,
             String date,
             String start,
             String end,
-            String notes,
-            long schoolId
+            Long schoolId,
+            String notes
     ) {
-
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-
-        AgendaTask oldTask = taskId == null
-                ? null
-                : getTask(taskId);
-
+        SQLiteDatabase db = databaseHelper.getWritableDatabase();
 
         ContentValues values = new ContentValues();
-
         values.put("title", title);
-
         values.put("task_date", date);
-
         values.put("start_time", start);
-
         values.put("end_time", end);
+
+        if (schoolId == null) {
+            values.putNull("school_id");
+        } else {
+            values.put("school_id", schoolId);
+        }
 
         values.put("notes", notes);
 
+        if (taskId == null) {
+            values.put("is_completed", 0);
+            values.put("created_at", new SimpleDateFormat(
+                    "yyyy-MM-dd HH:mm:ss",
+                    Locale.getDefault()
+            ).format(new Date()));
 
-        if (schoolId > 0) {
+            long newId = db.insert("agenda_tasks", null, values);
 
-            values.put("school_id", schoolId);
-
+            if (newId != -1) {
+                scheduleTask(newId, title, date, start);
+            }
         } else {
+            AgendaTask oldTask = getTask(taskId);
 
-            values.putNull("school_id");
+            if (oldTask == null) {
+                return;
+            }
+
+            values.put("is_completed", oldTask.completed ? 1 : 0);
+
+            db.update(
+                    "agenda_tasks",
+                    values,
+                    "id = ?",
+                    new String[]{String.valueOf(taskId)}
+            );
+
+            if (oldTask.completed) {
+                notificationScheduler.cancelTask(taskId);
+            } else {
+                scheduleTask(taskId, title, date, start);
+            }
         }
 
-
-        long id;
-
-        try {
-
-            if (taskId == null) {
-
-                values.put("is_completed", 0);
-
-                id = db.insertOrThrow(
-                        "agenda_tasks",
-                        null,
-                        values
-                );
-
-            } else {
-
-                int updated = db.update(
-                        "agenda_tasks",
-                        values,
-                        "id = ?",
-                        new String[]{String.valueOf(taskId)}
-                );
-
-                if (updated <= 0) {
-
-                    Toast.makeText(
-                            context,
-                            "تعذر تحديث المهمة",
-                            Toast.LENGTH_SHORT
-                    ).show();
-
-                    return false;
-                }
-
-                id = taskId;
-            }
-
-
-            if (id <= 0) {
-
-                return false;
-            }
-
-
-            if (oldTask != null && oldTask.completed) {
-
-                notificationScheduler.cancelTask(id);
-
-            } else {
-
-                scheduleTask(id, title, date, start);
-            }
-
-
-            Toast.makeText(
-                    context,
-                    taskId == null
-                            ? "تمت إضافة المهمة"
-                            : "تم تعديل المهمة",
-                    Toast.LENGTH_SHORT
-            ).show();
-
-            return true;
-
-        } catch (Exception e) {
-
-            Toast.makeText(
-                    context,
-                    "حدث خطأ أثناء الحفظ: " + e.getMessage(),
-                    Toast.LENGTH_LONG
-            ).show();
-
-            return false;
-        }
+        renderContent();
     }
-
 
     // ==============================
     // تغيير حالة الإنجاز
     // ==============================
 
-    private void toggleComplete(long id, boolean completed) {
+    private void toggleComplete(AgendaTask task) {
+        if (task == null) return;
 
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        boolean completed = !task.completed;
 
-        try {
+        ContentValues values = new ContentValues();
+        values.put("is_completed", completed ? 1 : 0);
 
-            ContentValues values = new ContentValues();
+        SQLiteDatabase db = databaseHelper.getWritableDatabase();
 
-            values.put(
-                    "is_completed",
-                    completed ? 1 : 0
+        db.update(
+                "agenda_tasks",
+                values,
+                "id = ?",
+                new String[]{String.valueOf(task.id)}
+        );
+
+        if (completed) {
+            notificationScheduler.cancelTask(task.id);
+        } else {
+            scheduleTask(
+                    task.id,
+                    task.title,
+                    task.date,
+                    task.startTime
             );
-
-            int updated = db.update(
-                    "agenda_tasks",
-                    values,
-                    "id = ?",
-                    new String[]{String.valueOf(id)}
-            );
-
-            if (updated > 0) {
-
-                if (completed) {
-
-                    notificationScheduler.cancelTask(id);
-
-                } else {
-
-                    AgendaTask task = getTask(id);
-
-                    if (task != null) {
-
-                        scheduleTask(
-                                id,
-                                task.title,
-                                task.date,
-                                task.start
-                        );
-                    }
-                }
-
-                renderContent();
-
-                Toast.makeText(
-                        context,
-                        completed
-                                ? "تم إنجاز المهمة"
-                                : "تمت إعادة المهمة إلى قيد الإنجاز",
-                        Toast.LENGTH_SHORT
-                ).show();
-            }
-
-        } catch (Exception e) {
-
-            Toast.makeText(
-                    context,
-                    "تعذر تحديث حالة المهمة",
-                    Toast.LENGTH_SHORT
-            ).show();
         }
+
+        renderContent();
     }
 
-
     // ==============================
-    // تأكيد حذف المهمة
+    // حذف المهمة
     // ==============================
 
     private void confirmDelete(AgendaTask task) {
+        if (task == null) return;
 
         new AlertDialog.Builder(context)
                 .setTitle("حذف المهمة")
-                .setMessage(
-                        "هل تريد حذف المهمة \"" +
-                                task.title +
-                                "\" نهائياً؟"
-                )
+                .setMessage("هل تريد حذف هذه المهمة نهائياً؟")
                 .setPositiveButton("حذف", (dialog, which) -> {
+                    SQLiteDatabase db = databaseHelper.getWritableDatabase();
 
-                    SQLiteDatabase db =
-                            dbHelper.getWritableDatabase();
+                    db.delete(
+                            "agenda_tasks",
+                            "id = ?",
+                            new String[]{String.valueOf(task.id)}
+                    );
 
-                    try {
+                    notificationScheduler.cancelTask(task.id);
 
-                        int deleted = db.delete(
-                                "agenda_tasks",
-                                "id = ?",
-                                new String[]{
-                                        String.valueOf(task.id)
-                                }
-                        );
-
-                        if (deleted > 0) {
-
-                            notificationScheduler.cancelTask(
-                                    task.id
-                            );
-
-                            renderContent();
-
-                            Toast.makeText(
-                                    context,
-                                    "تم حذف المهمة",
-                                    Toast.LENGTH_SHORT
-                            ).show();
-                        }
-
-                    } catch (Exception e) {
-
-                        Toast.makeText(
-                                context,
-                                "تعذر حذف المهمة",
-                                Toast.LENGTH_SHORT
-                        ).show();
-                    }
+                    renderContent();
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
     }
 
-
     // ==============================
-    // جدولة تذكير المهمة
+    // جدولة التذكير
     // ==============================
 
     private void scheduleTask(
-        long id,
-        String title,
-        String date,
-        String start
-) {
+            long id,
+            String title,
+            String date,
+            String start
+    ) {
+        if (start == null || start.trim().isEmpty()) {
+            notificationScheduler.cancelTask(id);
+            return;
+        }
 
-    if (start == null || start.trim().isEmpty()) {
-
-        notificationScheduler.cancelTask(id);
-
-        return;
+        notificationScheduler.scheduleTask(id, title, date, start);
     }
-
-    notificationScheduler.scheduleTask(
-            id,
-            title,
-            date,
-            start
-    );
-    }
-
-
 
     // ==============================
-    // تحديد بداية الأسبوع: الأحد
+    // أدوات التاريخ
     // ==============================
 
     private void setSundayStart(Calendar calendar) {
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
 
         int day = calendar.get(Calendar.DAY_OF_WEEK);
+        int difference = day - Calendar.SUNDAY;
 
-        int difference =
-                day - Calendar.SUNDAY;
-
-        calendar.add(
-                Calendar.DAY_OF_MONTH,
-                -difference
-        );
-
-        calendar.set(
-                Calendar.HOUR_OF_DAY,
-                0
-        );
-
-        calendar.set(
-                Calendar.MINUTE,
-                0
-        );
-
-        calendar.set(
-                Calendar.SECOND,
-                0
-        );
-
-        calendar.set(
-                Calendar.MILLISECOND,
-                0
-        );
+        calendar.add(Calendar.DAY_OF_MONTH, -difference);
     }
 
-
-    // ==============================
-    // تحويل التاريخ إلى نص
-    // ==============================
-
     private String dateString(Calendar calendar) {
-
         return new SimpleDateFormat(
                 "yyyy-MM-dd",
                 Locale.US
         ).format(calendar.getTime());
     }
 
-
-    // ==============================
-    // قراءة التاريخ
-    // ==============================
-
     private Calendar parseDate(String value) {
+        Calendar calendar = Calendar.getInstance();
 
         try {
+            Date date = new SimpleDateFormat(
+                    "yyyy-MM-dd",
+                    Locale.US
+            ).parse(value);
 
-            SimpleDateFormat format =
-                    new SimpleDateFormat(
-                            "yyyy-MM-dd",
-                            Locale.US
-                    );
-
-            format.setLenient(false);
-
-            Date date = format.parse(value);
-
-            if (date == null) return null;
-
-            Calendar calendar = Calendar.getInstance();
-
-            calendar.setTime(date);
-
-            return calendar;
-
-        } catch (Exception e) {
-
-            return null;
+            if (date != null) {
+                calendar.setTime(date);
+            }
+        } catch (Exception ignored) {
         }
+
+        return calendar;
     }
 
-
     // ==============================
-    // إنشاء حقل إدخال
+    // أدوات الواجهة
     // ==============================
 
     private EditText editText(String hint) {
-
         EditText input = new EditText(context);
-
         input.setHint(hint);
-
-        input.setTextColor(NAVY);
-
-        input.setHintTextColor(MUTED);
-
         input.setTextSize(14);
-
-        input.setSingleLine(
-                hint.equals("عنوان المهمة")
-                        || hint.equals("التاريخ")
-                        || hint.equals("وقت البداية")
-                        || hint.equals("وقت النهاية")
-                        || hint.equals("المؤسسة (اختياري)")
-        );
-
-        input.setGravity(Gravity.RIGHT);
-
-        input.setPadding(
-                dp(12),
-                dp(5),
-                dp(12),
-                dp(5)
-        );
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                );
-
-        params.setMargins(
-                0,
-                dp(4),
-                0,
-                dp(4)
-        );
-
-        input.setLayoutParams(params);
+        input.setSingleLine(true);
+        input.setPadding(dp(12), dp(10), dp(12), dp(10));
+        input.setTextColor(INK);
+        input.setHintTextColor(MUTED);
+        input.setBackground(rounded(WHITE, BORDER, 10));
 
         return input;
     }
 
+    private TextView button(String text, int backgroundColor) {
+        TextView view = new TextView(context);
+        view.setText(text);
+        view.setTextSize(13);
+        view.setTextColor(WHITE);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(14), dp(10), dp(14), dp(10));
+        view.setBackground(rounded(backgroundColor, backgroundColor, 10));
 
-    // ==============================
-    // إنشاء زر
-    // ==============================
-
-    private Button button(
-            String text,
-            int backgroundColor,
-            int textColor
-    ) {
-
-        Button button = new Button(context);
-
-        button.setText(text);
-
-        button.setTextColor(textColor);
-
-        button.setTextSize(13);
-
-        button.setAllCaps(false);
-
-        button.setTypeface(
-                Typeface.DEFAULT,
-                Typeface.BOLD
-        );
-
-        button.setBackground(
-                rounded(backgroundColor, dp(10))
-        );
-
-        return button;
+        return view;
     }
 
-
-    // ==============================
-    // خلفية مستديرة
-    // ==============================
-
-    private GradientDrawable rounded(
-            int color,
-            int radius
-    ) {
-
-        GradientDrawable drawable =
-                new GradientDrawable();
-
+    private GradientDrawable rounded(int color, int strokeColor, int radius) {
+        GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
-
-        drawable.setCornerRadius(radius);
+        drawable.setCornerRadius(dp(radius));
+        drawable.setStroke(dp(1), strokeColor);
 
         return drawable;
     }
 
-
-    // ==============================
-    // تحويل dp
-    // ==============================
-
     private int dp(float value) {
-
-        return (int) (
-                value * context.getResources()
-                        .getDisplayMetrics().density
-        );
+        return (int) (value * context.getResources()
+                .getDisplayMetrics().density + 0.5f);
     }
 
-
-    // ==============================
-    // معالجة النصوص الفارغة
-    // ==============================
-
     private String safe(String value) {
-
-        return value == null ? "" : value;
+        return value == null ? "" : value.trim();
     }
 
 }
+
+    
