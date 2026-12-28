@@ -1907,27 +1907,27 @@ public class AgendaUnifiedManager {
     // ==============================
 
     private void scheduleTask(
-            long id,
-            String title,
-            String date,
-            String start
-    ) {
+        long id,
+        String title,
+        String date,
+        String start
+) {
 
-        if (start == null || start.trim().isEmpty()) {
+    if (start == null || start.trim().isEmpty()) {
 
-            notificationScheduler.cancelTask(id);
+        notificationScheduler.cancelTask(id);
 
-            return;
-        }
-
-        notificationScheduler.scheduleTask(
-                id,
-                title,
-                date,
-                start
-start
-        );
+        return;
     }
+
+    notificationScheduler.scheduleTask(
+            id,
+            title,
+            date,
+            start
+    );
+    }
+
 
 
     // ==============================
