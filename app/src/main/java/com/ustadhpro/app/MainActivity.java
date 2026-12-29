@@ -2,6 +2,7 @@
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -34,17 +35,6 @@ public class MainActivity extends AppCompatActivity {
     private ExportHelper exportHelper;
 
     private boolean authenticated = false;
-    private boolean agendaOpen = false;
-
-    private static class RetainedState {
-        final boolean authenticated;
-        final boolean agendaOpen;
-
-        RetainedState(boolean authenticated, boolean agendaOpen) {
-            this.authenticated = authenticated;
-            this.agendaOpen = agendaOpen;
-        }
-    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,32 +48,6 @@ public class MainActivity extends AppCompatActivity {
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
 
-        Object retained = getLastCustomNonConfigurationInstance();
-
-        if (retained instanceof RetainedState) {
-            RetainedState state = (RetainedState) retained;
-
-            if (state.authenticated) {
-                authenticated = true;
-                agendaOpen = state.agendaOpen;
-
-                showDashboard();
-
-                if (agendaOpen) {
-                    getWindow().getDecorView().post(() -> {
-                        if (!isFinishing() && agendaOpen) {
-                            showAgenda();
-                        }
-                    });
-                }
-
-                return;
-            }
-        }
-
-        authenticated = false;
-        agendaOpen = false;
-
         if (pinManager.hasPin() && pinManager.isLockEnabled()) {
             showWelcome();
         } else {
@@ -92,16 +56,20 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    // الاحتفاظ بنفس Activity عند تغيير اتجاه الهاتف
+
     @Override
-    public Object onRetainCustomNonConfigurationInstance() {
-        return new RetainedState(authenticated, agendaOpen);
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+
+        getWindow().setStatusBarColor(navy);
+        getWindow().setNavigationBarColor(navy);
     }
 
     // شاشة الترحيب
 
     private void showWelcome() {
         authenticated = false;
-        agendaOpen = false;
 
         FrameLayout root = new FrameLayout(this);
 
@@ -185,7 +153,6 @@ public class MainActivity extends AppCompatActivity {
 
     private void showDashboard() {
         authenticated = true;
-        agendaOpen = false;
 
         View home = UstadhHomeBridge.create(
                 this,
@@ -206,7 +173,6 @@ public class MainActivity extends AppCompatActivity {
     // الأجندة الموحدة
 
     private void showAgenda() {
-        agendaOpen = true;
         new AgendaUnifiedManager(this).show();
     }
 
@@ -558,4 +524,3 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 }
-
