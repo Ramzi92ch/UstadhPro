@@ -13,9 +13,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AppCompat.Light.NoActionBar">
 
+        <!-- الشاشة الرئيسية -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -24,15 +26,18 @@
 
         </activity>
 
+        <!-- الجدول الأسبوعي -->
         <activity
             android:name=".AgendaWeeklyView"
             android:exported="false" />
 
+        <!-- استقبال إشعارات الأجندة -->
         <receiver
             android:name=".AgendaNotificationReceiver"
             android:enabled="true"
             android:exported="false" />
 
+        <!-- إعادة جدولة الإشعارات -->
         <receiver
             android:name=".AgendaBootReceiver"
             android:enabled="true"
