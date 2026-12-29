@@ -1,3 +1,4 @@
+
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
@@ -32,6 +33,19 @@ public class MainActivity extends AppCompatActivity {
     private BackupHelper backupHelper;
     private ExportHelper exportHelper;
 
+    private boolean authenticated = false;
+    private boolean agendaOpen = false;
+
+    private static class RetainedState {
+        final boolean authenticated;
+        final boolean agendaOpen;
+
+        RetainedState(boolean authenticated, boolean agendaOpen) {
+            this.authenticated = authenticated;
+            this.agendaOpen = agendaOpen;
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -44,16 +58,51 @@ public class MainActivity extends AppCompatActivity {
         getWindow().setStatusBarColor(navy);
         getWindow().setNavigationBarColor(navy);
 
+        Object retained = getLastCustomNonConfigurationInstance();
+
+        if (retained instanceof RetainedState) {
+            RetainedState state = (RetainedState) retained;
+
+            if (state.authenticated) {
+                authenticated = true;
+                agendaOpen = state.agendaOpen;
+
+                showDashboard();
+
+                if (agendaOpen) {
+                    getWindow().getDecorView().post(() -> {
+                        if (!isFinishing() && agendaOpen) {
+                            showAgenda();
+                        }
+                    });
+                }
+
+                return;
+            }
+        }
+
+        authenticated = false;
+        agendaOpen = false;
+
         if (pinManager.hasPin() && pinManager.isLockEnabled()) {
             showWelcome();
         } else {
+            authenticated = true;
             showDashboard();
         }
+    }
+
+    @Override
+    public Object onRetainCustomNonConfigurationInstance() {
+        return new RetainedState(authenticated, agendaOpen);
     }
 
     // شاشة الترحيب
 
     private void showWelcome() {
+        authenticated = false;
+        agendaOpen = false;
+
         FrameLayout root = new FrameLayout(this);
 
         ImageView image = new ImageView(this);
@@ -108,6 +157,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void startBiometricAuthentication() {
         if (!pinManager.hasPin() || !pinManager.isLockEnabled()) {
+            authenticated = true;
             showDashboard();
             return;
         }
@@ -125,12 +175,18 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        lockManager.showBiometricPrompt(this::showDashboard);
+        lockManager.showBiometricPrompt(() -> {
+            authenticated = true;
+            showDashboard();
+        });
     }
 
     // الرئيسية
 
     private void showDashboard() {
+        authenticated = true;
+        agendaOpen = false;
+
         View home = UstadhHomeBridge.create(
                 this,
                 () -> new SchoolManager(this).showSchools(),
@@ -150,6 +206,7 @@ public class MainActivity extends AppCompatActivity {
     // الأجندة الموحدة
 
     private void showAgenda() {
+        agendaOpen = true;
         new AgendaUnifiedManager(this).show();
     }
 
@@ -501,3 +558,4 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 }
+
