@@ -297,14 +297,14 @@ public class SchoolManager {
             addFinancialItem(
                 box,"إجمالي المستحقات",
                 money(totalDue),blue);
+            
+            addFinancialItem(
+                box,"مستحقات الحصص الفردية",
+                money(individualDue),blue);
 
             addFinancialItem(
                 box,"مستحقات الحصص الجماعية",
                 money(groupDue),blue);
-
-            addFinancialItem(
-                box,"مستحقات الحصص الفردية",
-                money(individualDue),blue);
 
             box.addView(separator());
 
@@ -318,7 +318,7 @@ public class SchoolManager {
                 String.valueOf(individualSessions),blue);
 
             addFinancialItem(
-                box,"إجمالي عدد الحضور",
+                box," إجمالي عدد الحضور في الحصص الجماعية",
                 String.valueOf(totalAttendance),green);
 
             box.addView(separator());
