@@ -309,13 +309,14 @@ public class SchoolManager {
             box.addView(separator());
 
             // إحصائيات الحصص
-            addFinancialItem(
-                box,"عدد الحصص الجماعية",
-                String.valueOf(groupSessions),navy);
 
             addFinancialItem(
                 box,"عدد الحصص الفردية",
                 String.valueOf(individualSessions),blue);
+            
+            addFinancialItem(
+                box,"عدد الحصص الجماعية",
+                String.valueOf(groupSessions),navy);
 
             addFinancialItem(
                 box," إجمالي عدد الحضور في الحصص الجماعية",
