@@ -1,4 +1,3 @@
-
 package com.ustadhpro.app;
 
 import android.app.*;
@@ -192,8 +191,7 @@ public class SchoolManager {
             .setNegativeButton("إلغاء",null)
             .show();
     }
-
-    private void displaySchoolFinancialSummary(
+        private void displaySchoolFinancialSummary(
             long schoolId,String schoolName,
             String from,String to) {
 
@@ -250,6 +248,16 @@ public class SchoolManager {
             int groupSessions=queryCount(
                 db,sessionsSql,groupArgs);
 
+            // عدد الحصص الفردية
+            String individualSessionsSql=
+                "SELECT COUNT(*) "+
+                "FROM individual_sessions ins "+
+                "INNER JOIN students st ON st.id=ins.student_id "+
+                "WHERE st.school_id=? "+individualCondition;
+
+            int individualSessions=queryCount(
+                db,individualSessionsSql,individualArgs);
+
             // إجمالي الحضور في الحصص الجماعية
             String attendanceSql=
                 "SELECT COALESCE(SUM(gs.present_count),0) "+
@@ -300,10 +308,14 @@ public class SchoolManager {
 
             box.addView(separator());
 
-            // إحصائيات الحصص الجماعية
+            // إحصائيات الحصص
             addFinancialItem(
                 box,"عدد الحصص الجماعية",
                 String.valueOf(groupSessions),navy);
+
+            addFinancialItem(
+                box,"عدد الحصص الفردية",
+                String.valueOf(individualSessions),blue);
 
             addFinancialItem(
                 box,"إجمالي عدد الحضور",
@@ -408,9 +420,7 @@ public class SchoolManager {
         } catch(Exception e) {
             showError("تعذر عرض الحصيلة",e);
         }
-    }
-
-    private double queryMoney(
+    }    private double queryMoney(
             SQLiteDatabase db,String sql,String[] args) {
 
         Cursor c=db.rawQuery(sql,args);
@@ -938,7 +948,7 @@ public class SchoolManager {
         new AlertDialog.Builder(activity)
             .setTitle("إضافة فوج")
             .setView(input)
-            .setPositiveButton("حفظ",(d,w) -> {
+        .setPositiveButton("حفظ",(d,w) -> {
                 String name=input.getText().toString().trim();
                 if(name.isEmpty()) { toast("أدخل اسم الفوج"); return; }
 
@@ -1014,8 +1024,7 @@ public class SchoolManager {
             .setNegativeButton("إلغاء",null)
             .show();
     }
-
-    private void openGroup(long groupId,long schoolId,String schoolName,
+        private void openGroup(long groupId,long schoolId,String schoolName,
                            String level,String groupName) {
         new GroupManager(activity,schoolId,schoolName,level)
             .showGroupMenu(groupId,groupName);
@@ -1184,7 +1193,6 @@ public class SchoolManager {
     }
 
     private void toast(String message) {
-
         Toast.makeText(activity,message,Toast.LENGTH_SHORT).show();
     }
 
@@ -1197,7 +1205,6 @@ public class SchoolManager {
             .show();
     }
 
-    
     // =====================================
     // فتح النتائج من البحث الشامل
     // =====================================
@@ -1376,8 +1383,9 @@ public class SchoolManager {
         }
     }
 
-    
     public void showReports() {
         new ReportsHelper(activity).showReports();
     }
 }
+
+    
