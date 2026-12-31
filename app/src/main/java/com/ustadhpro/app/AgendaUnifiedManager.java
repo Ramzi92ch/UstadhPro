@@ -17,7 +17,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -108,9 +107,8 @@ public class AgendaUnifiedManager {
 
 
     /*
-     * ScrollView مخصص:
-     * يميز اتجاه السحب حتى لا يختلط التمرير العمودي
-     * مع التمرير الأفقي في العرض الأسبوعي العمودي.
+     * ScrollView مخصص لتمييز اتجاه السحب.
+     * يسمح بالتمرير العمودي دون تعطيل الضغط على البطاقات.
      */
     private class ReliableVerticalScrollView extends ScrollView {
 
@@ -148,15 +146,11 @@ public class AgendaUnifiedManager {
 
                     if (dy > dx && dy > dp(6)) {
                         verticalGesture = true;
-                    } else if (dx > dy && dx > dp(6)) {
-                        verticalGesture = false;
-                    }
-
-                    if (verticalGesture) {
                         return true;
                     }
 
                     if (dx > dy && dx > dp(6)) {
+                        verticalGesture = false;
                         return false;
                     }
 
@@ -175,16 +169,22 @@ public class AgendaUnifiedManager {
 
 
     public AgendaUnifiedManager(Context context) {
+
         this.context = context;
+
         dbHelper = new DatabaseHelper(context);
-        notificationScheduler = new AgendaNotificationScheduler(context);
+
+        notificationScheduler =
+                new AgendaNotificationScheduler(context);
 
         selectedWeek = Calendar.getInstance();
+
         setSundayStart(selectedWeek);
     }
 
 
     private boolean isLandscape() {
+
         return context.getResources()
                 .getConfiguration()
                 .orientation == Configuration.ORIENTATION_LANDSCAPE;
@@ -217,6 +217,7 @@ public class AgendaUnifiedManager {
         );
 
         TextView header = new TextView(context);
+
         header.setText("الأجندة اليومية");
         header.setTextColor(NAVY);
         header.setTextSize(landscape ? 14 : 18);
@@ -233,6 +234,7 @@ public class AgendaUnifiedManager {
 
 
         LinearLayout tabs = new LinearLayout(context);
+
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         tabs.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         tabs.setGravity(Gravity.CENTER);
@@ -261,20 +263,24 @@ public class AgendaUnifiedManager {
                 );
 
         tabsParams.topMargin = dp(2);
+
         root.addView(tabs, tabsParams);
 
         dailyTab.setOnClickListener(v -> {
+
             currentView = DAILY;
             renderContent();
         });
 
         weeklyTab.setOnClickListener(v -> {
+
             currentView = WEEKLY;
             renderContent();
         });
 
 
         filterBar = new LinearLayout(context);
+
         filterBar.setOrientation(LinearLayout.HORIZONTAL);
         filterBar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         filterBar.setGravity(Gravity.CENTER);
@@ -286,23 +292,20 @@ public class AgendaUnifiedManager {
                 );
 
         filterParams.topMargin = dp(2);
+
         root.addView(filterBar, filterParams);
 
 
-        // مساحة المحتوى القابلة للتمرير
+        // مساحة المحتوى القابلة للتمرير عمودياً
 
         mainScrollView = new ReliableVerticalScrollView(context);
 
         content = new LinearLayout(context);
+
         content.setOrientation(LinearLayout.VERTICAL);
         content.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
 
-        content.setPadding(
-                0,
-                dp(2),
-                0,
-                dp(3)
-        );
+        content.setPadding(0, dp(2), 0, dp(3));
 
         mainScrollView.addView(
                 content,
@@ -320,6 +323,7 @@ public class AgendaUnifiedManager {
                 );
 
         scrollParams.topMargin = dp(1);
+
         root.addView(mainScrollView, scrollParams);
 
 
@@ -334,6 +338,7 @@ public class AgendaUnifiedManager {
                 );
 
         addParams.topMargin = dp(3);
+
         root.addView(addButton, addParams);
 
         addButton.setOnClickListener(v -> showTaskForm(null));
@@ -407,9 +412,12 @@ public class AgendaUnifiedManager {
         );
 
         if (currentView == DAILY) {
+
             showDailyFilters();
             renderDaily();
+
         } else {
+
             renderWeekly();
         }
     }
@@ -453,6 +461,7 @@ public class AgendaUnifiedManager {
             filterBar.addView(filter, params);
 
             filter.setOnClickListener(v -> {
+
                 dailyFilter = index;
                 renderContent();
             });
@@ -469,6 +478,7 @@ public class AgendaUnifiedManager {
         ArrayList<AgendaTask> tasks = getTasks();
 
         if (tasks.isEmpty()) {
+
             showEmptyMessage("لا توجد مهام مسجلة حالياً");
             return;
         }
@@ -476,12 +486,14 @@ public class AgendaUnifiedManager {
         ArrayList<AgendaTask> filtered = new ArrayList<>();
 
         for (AgendaTask task : tasks) {
+
             if (matchesDailyFilter(task)) {
                 filtered.add(task);
             }
         }
 
         if (filtered.isEmpty()) {
+
             showEmptyMessage("لا توجد مهام في هذه الفترة");
             return;
         }
@@ -493,6 +505,7 @@ public class AgendaUnifiedManager {
             for (AgendaTask task : filtered) {
 
                 if (!task.date.equals(lastDate)) {
+
                     addDateSection(task.date);
                     lastDate = task.date;
                 }
@@ -516,22 +529,25 @@ public class AgendaUnifiedManager {
         if (taskCalendar == null) return false;
 
         Calendar today = Calendar.getInstance();
-        normalizeDate(today);
 
+        normalizeDate(today);
         normalizeDate(taskCalendar);
 
         switch (dailyFilter) {
 
             case FILTER_TODAY:
+
                 return sameDay(taskCalendar, today);
 
             case FILTER_WEEK:
 
                 Calendar start = Calendar.getInstance();
+
                 setSundayStart(start);
                 normalizeDate(start);
 
                 Calendar end = (Calendar) start.clone();
+
                 end.add(Calendar.DAY_OF_MONTH, 6);
 
                 return !taskCalendar.before(start)
@@ -546,16 +562,20 @@ public class AgendaUnifiedManager {
 
             case FILTER_ALL:
             default:
+
                 return true;
         }
     }
-        // =====================================
+
+
+    // =====================================
     // عنوان فاصل لكل تاريخ
     // =====================================
 
     private void addDateSection(String date) {
 
         LinearLayout section = new LinearLayout(context);
+
         section.setOrientation(LinearLayout.HORIZONTAL);
         section.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         section.setGravity(Gravity.CENTER_VERTICAL);
@@ -570,6 +590,7 @@ public class AgendaUnifiedManager {
         section.setBackground(rounded(DEEP_BLUE, dp(9)));
 
         TextView marker = new TextView(context);
+
         marker.setText("●");
         marker.setTextColor(GOLD);
         marker.setTextSize(15);
@@ -584,6 +605,7 @@ public class AgendaUnifiedManager {
         );
 
         TextView title = new TextView(context);
+
         title.setText(formatArabicDate(date));
         title.setTextColor(WHITE);
         title.setTextSize(13);
@@ -610,15 +632,14 @@ public class AgendaUnifiedManager {
 
         content.addView(section, params);
     }
-
-
-    // =====================================
+        // =====================================
     // العرض الأسبوعي
     // =====================================
 
     private void renderWeekly() {
 
         LinearLayout navigation = new LinearLayout(context);
+
         navigation.setOrientation(LinearLayout.HORIZONTAL);
         navigation.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         navigation.setGravity(Gravity.CENTER_VERTICAL);
@@ -634,6 +655,7 @@ public class AgendaUnifiedManager {
         Button previous = button("›", DEEP_BLUE, WHITE);
 
         TextView weekTitle = new TextView(context);
+
         weekTitle.setText(
                 formatArabicDate(getDateString(selectedWeek))
                         + "  -  "
@@ -641,9 +663,10 @@ public class AgendaUnifiedManager {
         );
 
         weekTitle.setTextColor(NAVY);
-        weekTitle.setTextSize(12);
+        weekTitle.setTextSize(isLandscape() ? 12 : 10);
         weekTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         weekTitle.setGravity(Gravity.CENTER);
+        weekTitle.setSingleLine(true);
 
         navigation.addView(
                 next,
@@ -671,125 +694,70 @@ public class AgendaUnifiedManager {
                 );
 
         navigationParams.bottomMargin = dp(2);
+
         content.addView(navigation, navigationParams);
 
         next.setOnClickListener(v -> {
+
             selectedWeek.add(Calendar.DAY_OF_MONTH, 7);
             setSundayStart(selectedWeek);
             renderContent();
         });
 
         previous.setOnClickListener(v -> {
+
             selectedWeek.add(Calendar.DAY_OF_MONTH, -7);
             setSundayStart(selectedWeek);
             renderContent();
         });
 
 
-        // حاوية الأيام باتجاه RTL
+        /*
+         * الأيام السبعة تعرض دائماً في صف واحد.
+         * لا يوجد HorizontalScrollView في الوضع العمودي.
+         */
 
         LinearLayout daysContainer = new LinearLayout(context);
+
         daysContainer.setOrientation(LinearLayout.HORIZONTAL);
         daysContainer.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         daysContainer.setGravity(Gravity.TOP | Gravity.RIGHT);
+        daysContainer.setWeightSum(7);
 
-        boolean landscape = isLandscape();
+        for (int i = 0; i < 7; i++) {
 
-        if (landscape) {
+            Calendar day = (Calendar) selectedWeek.clone();
 
-            daysContainer.setWeightSum(7);
+            day.add(Calendar.DAY_OF_MONTH, i);
 
-            for (int i = 0; i < 7; i++) {
+            LinearLayout column = createDayColumn(day);
 
-                Calendar day = (Calendar) selectedWeek.clone();
-                day.add(Calendar.DAY_OF_MONTH, i);
-
-                LinearLayout column = createDayColumn(day);
-
-                LinearLayout.LayoutParams params =
-                        new LinearLayout.LayoutParams(
-                                0,
-                                ViewGroup.LayoutParams.WRAP_CONTENT,
-                                1
-                        );
-
-                params.setMargins(dp(2), 0, dp(2), 0);
-                daysContainer.addView(column, params);
-            }
-
-            content.addView(
-                    daysContainer,
+            LinearLayout.LayoutParams params =
                     new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-            );
-
-        } else {
-
-            HorizontalScrollView horizontal =
-                    new HorizontalScrollView(context);
-
-            horizontal.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-            horizontal.setHorizontalScrollBarEnabled(false);
-            horizontal.setFillViewport(false);
-            horizontal.setOverScrollMode(
-                    View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            );
-
-            for (int i = 0; i < 7; i++) {
-
-                Calendar day = (Calendar) selectedWeek.clone();
-                day.add(Calendar.DAY_OF_MONTH, i);
-
-                LinearLayout column = createDayColumn(day);
-
-                LinearLayout.LayoutParams params =
-                        new LinearLayout.LayoutParams(
-                                dp(158),
-                                ViewGroup.LayoutParams.WRAP_CONTENT
-                        );
-
-                params.setMargins(dp(3), 0, dp(3), 0);
-                daysContainer.addView(column, params);
-            }
-
-            horizontal.addView(
-                    daysContainer,
-                    new HorizontalScrollView.LayoutParams(
+                            0,
                             ViewGroup.LayoutParams.WRAP_CONTENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-            );
-
-            content.addView(
-                    horizontal,
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-            );
-
-            TextView hint = new TextView(context);
-            hint.setText("اسحب أفقياً للتنقل بين أيام الأسبوع");
-            hint.setTextColor(MUTED);
-            hint.setTextSize(10);
-            hint.setGravity(Gravity.CENTER);
-
-            LinearLayout.LayoutParams hintParams =
-                    new LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            dp(20)
+                            1
                     );
 
-            content.addView(hint, hintParams);
+            params.setMargins(dp(1), 0, dp(1), 0);
+
+            daysContainer.addView(column, params);
         }
+
+        content.addView(
+                daysContainer,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+        );
     }
 
 
     private Calendar getWeekEnd() {
 
         Calendar end = (Calendar) selectedWeek.clone();
+
         end.add(Calendar.DAY_OF_MONTH, 6);
 
         return end;
@@ -803,11 +771,18 @@ public class AgendaUnifiedManager {
     private LinearLayout createDayColumn(Calendar day) {
 
         LinearLayout column = new LinearLayout(context);
+
         column.setOrientation(LinearLayout.VERTICAL);
         column.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         column.setGravity(Gravity.TOP);
-        column.setBackground(rounded(WHITE, dp(8)));
-        column.setPadding(dp(3), dp(3), dp(3), dp(5));
+        column.setBackground(rounded(WHITE, dp(7)));
+
+        column.setPadding(
+                dp(2),
+                dp(2),
+                dp(2),
+                dp(3)
+        );
 
         String date = getDateString(day);
 
@@ -822,25 +797,28 @@ public class AgendaUnifiedManager {
         );
 
         dayHeader.setTextColor(NAVY);
-        dayHeader.setTextSize(isLandscape() ? 10 : 12);
+
+        // حجم أصغر حتى تتسع أسماء الأيام السبعة في الوضع العمودي
+        dayHeader.setTextSize(isLandscape() ? 10 : 7);
+
         dayHeader.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         dayHeader.setGravity(Gravity.CENTER);
         dayHeader.setSingleLine(true);
 
         dayHeader.setPadding(
-                dp(2),
+                dp(1),
                 dp(5),
-                dp(2),
+                dp(1),
                 dp(5)
         );
 
-        dayHeader.setBackground(rounded(BORDER, dp(6)));
+        dayHeader.setBackground(rounded(BORDER, dp(5)));
 
         column.addView(
                 dayHeader,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
-                        dp(isLandscape() ? 27 : 31)
+                        dp(isLandscape() ? 27 : 25)
                 )
         );
 
@@ -850,9 +828,10 @@ public class AgendaUnifiedManager {
         if (tasks.isEmpty()) {
 
             TextView empty = new TextView(context);
+
             empty.setText("—");
             empty.setTextColor(MUTED);
-            empty.setTextSize(12);
+            empty.setTextSize(10);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, dp(10), 0, dp(10));
 
@@ -876,9 +855,16 @@ public class AgendaUnifiedManager {
     private View createWeeklyTaskCard(AgendaTask task) {
 
         LinearLayout card = new LinearLayout(context);
+
         card.setOrientation(LinearLayout.VERTICAL);
         card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        card.setPadding(dp(6), dp(6), dp(6), dp(6));
+
+        card.setPadding(
+                dp(isLandscape() ? 5 : 3),
+                dp(isLandscape() ? 6 : 4),
+                dp(isLandscape() ? 5 : 3),
+                dp(isLandscape() ? 6 : 4)
+        );
 
         card.setBackground(
                 rounded(
@@ -893,18 +879,19 @@ public class AgendaUnifiedManager {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
 
-        params.topMargin = dp(4);
+        params.topMargin = dp(3);
         params.bottomMargin = dp(1);
 
         card.setLayoutParams(params);
 
         TextView title = new TextView(context);
+
         title.setText(task.title);
         title.setTextColor(NAVY);
-        title.setTextSize(isLandscape() ? 9 : 11);
+        title.setTextSize(isLandscape() ? 9 : 8);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.RIGHT);
-        title.setMaxLines(3);
+        title.setMaxLines(5);
 
         card.addView(title);
 
@@ -920,8 +907,9 @@ public class AgendaUnifiedManager {
 
             time.setText(timeText);
             time.setTextColor(DEEP_BLUE);
-            time.setTextSize(9);
+            time.setTextSize(isLandscape() ? 9 : 8);
             time.setGravity(Gravity.RIGHT);
+            time.setMaxLines(2);
 
             card.addView(time);
         }
@@ -940,7 +928,9 @@ public class AgendaUnifiedManager {
 
         Calendar taskDay = parseDate(task.date);
 
-        if (taskDay == null) return UPCOMING_COLOR;
+        if (taskDay == null) {
+            return UPCOMING_COLOR;
+        }
 
         Calendar today = Calendar.getInstance();
 
@@ -962,9 +952,17 @@ public class AgendaUnifiedManager {
     private View createTaskCard(AgendaTask task) {
 
         LinearLayout card = new LinearLayout(context);
+
         card.setOrientation(LinearLayout.VERTICAL);
         card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        card.setPadding(dp(12), dp(9), dp(12), dp(9));
+
+        card.setPadding(
+                dp(12),
+                dp(9),
+                dp(12),
+                dp(9)
+        );
+
         card.setBackground(rounded(WHITE, dp(10)));
 
         LinearLayout.LayoutParams cardParams =
@@ -974,14 +972,17 @@ public class AgendaUnifiedManager {
                 );
 
         cardParams.setMargins(0, dp(3), 0, dp(3));
+
         card.setLayoutParams(cardParams);
 
         LinearLayout top = new LinearLayout(context);
+
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         top.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView title = new TextView(context);
+
         title.setText(task.title);
         title.setTextColor(task.completed ? MUTED : NAVY);
         title.setTextSize(14);
@@ -999,11 +1000,23 @@ public class AgendaUnifiedManager {
         );
 
         TextView status = new TextView(context);
+
         status.setText(task.completed ? "مكتملة" : "مفتوحة");
-        status.setTextColor(task.completed ? GREEN : ROYAL_BLUE);
+
+        status.setTextColor(
+                task.completed ? GREEN : ROYAL_BLUE
+        );
+
         status.setTextSize(10);
         status.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        status.setPadding(dp(7), dp(4), dp(7), dp(4));
+
+        status.setPadding(
+                dp(7),
+                dp(4),
+                dp(7),
+                dp(4)
+        );
+
         status.setBackground(
                 rounded(
                         task.completed
@@ -1020,6 +1033,7 @@ public class AgendaUnifiedManager {
         String timeText = "";
 
         if (!task.start.isEmpty()) {
+
             timeText = "الوقت: " + task.start;
 
             if (!task.end.isEmpty()) {
@@ -1048,6 +1062,7 @@ public class AgendaUnifiedManager {
     private void addCardInfo(LinearLayout parent, String value) {
 
         TextView text = new TextView(context);
+
         text.setText(value);
         text.setTextColor(MUTED);
         text.setTextSize(11);
@@ -1063,12 +1078,21 @@ public class AgendaUnifiedManager {
     private void showTaskDetails(AgendaTask task) {
 
         LinearLayout layout = new LinearLayout(context);
+
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        layout.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+        layout.setPadding(
+                dp(18),
+                dp(12),
+                dp(18),
+                dp(8)
+        );
+
         layout.setBackgroundColor(WHITE);
 
         TextView title = new TextView(context);
+
         title.setText(task.title);
         title.setTextColor(NAVY);
         title.setTextSize(18);
@@ -1080,6 +1104,7 @@ public class AgendaUnifiedManager {
         addDetail(layout, "التاريخ", formatArabicDate(task.date));
 
         if (!task.start.isEmpty()) {
+
             String time = task.start;
 
             if (!task.end.isEmpty()) {
@@ -1117,6 +1142,7 @@ public class AgendaUnifiedManager {
                 );
 
         completeParams.topMargin = dp(12);
+
         layout.addView(completeButton, completeParams);
 
 
@@ -1140,18 +1166,21 @@ public class AgendaUnifiedManager {
 
             details.getButton(AlertDialog.BUTTON_POSITIVE)
                     .setOnClickListener(v -> {
+
                         details.dismiss();
                         showTaskForm(task);
                     });
 
             details.getButton(AlertDialog.BUTTON_NEGATIVE)
                     .setOnClickListener(v -> {
+
                         details.dismiss();
                         confirmDelete(task);
                     });
         });
 
         completeButton.setOnClickListener(v -> {
+
             details.dismiss();
             toggleComplete(task);
         });
@@ -1167,12 +1196,15 @@ public class AgendaUnifiedManager {
     ) {
 
         LinearLayout row = new LinearLayout(context);
+
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+
         row.setPadding(0, dp(7), 0, dp(7));
 
         TextView labelView = new TextView(context);
+
         labelView.setText(label);
         labelView.setTextColor(MUTED);
         labelView.setTextSize(12);
@@ -1187,6 +1219,7 @@ public class AgendaUnifiedManager {
         );
 
         TextView valueView = new TextView(context);
+
         valueView.setText(value);
         valueView.setTextColor(NAVY);
         valueView.setTextSize(12);
@@ -1205,6 +1238,7 @@ public class AgendaUnifiedManager {
         parent.addView(row);
 
         View divider = new View(context);
+
         divider.setBackgroundColor(BORDER);
 
         parent.addView(
@@ -1226,13 +1260,25 @@ public class AgendaUnifiedManager {
         boolean editing = task != null;
 
         LinearLayout form = new LinearLayout(context);
+
         form.setOrientation(LinearLayout.VERTICAL);
         form.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        form.setPadding(dp(18), dp(12), dp(18), dp(8));
+
+        form.setPadding(
+                dp(18),
+                dp(12),
+                dp(18),
+                dp(8)
+        );
+
         form.setBackgroundColor(WHITE);
 
         TextView heading = new TextView(context);
-        heading.setText(editing ? "تعديل المهمة" : "إضافة مهمة جديدة");
+
+        heading.setText(
+                editing ? "تعديل المهمة" : "إضافة مهمة جديدة"
+        );
+
         heading.setTextColor(NAVY);
         heading.setTextSize(17);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -1247,25 +1293,43 @@ public class AgendaUnifiedManager {
         );
 
         EditText titleInput = createInput("عنوان المهمة");
+
         titleInput.setText(editing ? task.title : "");
+
         form.addView(titleInput);
 
+
         EditText dateInput = createInput("التاريخ");
+
         dateInput.setFocusable(false);
-        dateInput.setText(editing ? task.date : getTodayString());
+
+        dateInput.setText(
+                editing ? task.date : getTodayString()
+        );
+
         form.addView(dateInput);
 
+
         EditText startInput = createInput("وقت البداية (اختياري)");
+
         startInput.setFocusable(false);
+
         startInput.setText(editing ? task.start : "");
+
         form.addView(startInput);
 
+
         EditText endInput = createInput("وقت النهاية (اختياري)");
+
         endInput.setFocusable(false);
+
         endInput.setText(editing ? task.end : "");
+
         form.addView(endInput);
 
+
         TextView schoolPicker = new TextView(context);
+
         schoolPicker.setText(
                 editing && !task.school.isEmpty()
                         ? "المؤسسة: " + task.school
@@ -1274,9 +1338,21 @@ public class AgendaUnifiedManager {
 
         schoolPicker.setTextColor(NAVY);
         schoolPicker.setTextSize(13);
-        schoolPicker.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        schoolPicker.setPadding(dp(12), 0, dp(12), 0);
-        schoolPicker.setBackground(rounded(BACKGROUND, dp(8)));
+
+        schoolPicker.setGravity(
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL
+        );
+
+        schoolPicker.setPadding(
+                dp(12),
+                0,
+                dp(12),
+                0
+        );
+
+        schoolPicker.setBackground(
+                rounded(BACKGROUND, dp(8))
+        );
 
         LinearLayout.LayoutParams schoolParams =
                 new LinearLayout.LayoutParams(
@@ -1285,6 +1361,7 @@ public class AgendaUnifiedManager {
                 );
 
         schoolParams.topMargin = dp(7);
+
         form.addView(schoolPicker, schoolParams);
 
         selectedSchoolId = editing
@@ -1295,10 +1372,14 @@ public class AgendaUnifiedManager {
                 showSchoolPicker(schoolPicker)
         );
 
+
         EditText notesInput = createInput("الملاحظات (اختياري)");
+
         notesInput.setText(editing ? task.notes : "");
+
         notesInput.setMinLines(2);
         notesInput.setGravity(Gravity.TOP | Gravity.RIGHT);
+
         form.addView(notesInput);
 
 
@@ -1347,12 +1428,15 @@ public class AgendaUnifiedManager {
                         String notesValue =
                                 notesInput.getText().toString().trim();
 
+
                         if (titleValue.isEmpty()) {
+
                             titleInput.setError("أدخل عنوان المهمة");
                             return;
                         }
 
                         if (parseDate(dateValue) == null) {
+
                             dateInput.setError("التاريخ غير صحيح");
                             return;
                         }
@@ -1370,6 +1454,7 @@ public class AgendaUnifiedManager {
                             return;
                         }
 
+
                         saveTask(
                                 editing ? task.id : -1,
                                 titleValue,
@@ -1381,6 +1466,7 @@ public class AgendaUnifiedManager {
                         );
 
                         dialog.dismiss();
+
                         renderContent();
                     });
         });
@@ -1392,14 +1478,27 @@ public class AgendaUnifiedManager {
     private EditText createInput(String hint) {
 
         EditText input = new EditText(context);
+
         input.setHint(hint);
         input.setTextColor(NAVY);
         input.setHintTextColor(MUTED);
         input.setTextSize(13);
         input.setSingleLine(false);
-        input.setPadding(dp(12), dp(5), dp(12), dp(5));
-        input.setBackground(rounded(BACKGROUND, dp(8)));
-        input.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+
+        input.setPadding(
+                dp(12),
+                dp(5),
+                dp(12),
+                dp(5)
+        );
+
+        input.setBackground(
+                rounded(BACKGROUND, dp(8))
+        );
+
+        input.setGravity(
+                Gravity.RIGHT | Gravity.CENTER_VERTICAL
+        );
 
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
@@ -1408,6 +1507,7 @@ public class AgendaUnifiedManager {
                 );
 
         params.topMargin = dp(7);
+
         input.setLayoutParams(params);
 
         return input;
@@ -1423,6 +1523,7 @@ public class AgendaUnifiedManager {
         ArrayList<SchoolItem> schools = getSchools();
 
         ArrayList<String> names = new ArrayList<>();
+
         names.add("بدون مؤسسة");
 
         for (SchoolItem school : schools) {
@@ -1436,12 +1537,22 @@ public class AgendaUnifiedManager {
                 .setItems(items, (dialog, which) -> {
 
                     if (which == 0) {
+
                         selectedSchoolId = -1;
-                        target.setText("اختيار المؤسسة (اختياري)");
+
+                        target.setText(
+                                "اختيار المؤسسة (اختياري)"
+                        );
+
                     } else {
+
                         SchoolItem selected = schools.get(which - 1);
+
                         selectedSchoolId = selected.id;
-                        target.setText("المؤسسة: " + selected.name);
+
+                        target.setText(
+                                "المؤسسة: " + selected.name
+                        );
                     }
                 })
                 .setNegativeButton("إلغاء", null)
@@ -1455,7 +1566,8 @@ public class AgendaUnifiedManager {
 
     private void chooseDate(EditText target) {
 
-        Calendar calendar = parseDate(target.getText().toString());
+        Calendar calendar =
+                parseDate(target.getText().toString());
 
         if (calendar == null) {
             calendar = Calendar.getInstance();
@@ -1466,6 +1578,7 @@ public class AgendaUnifiedManager {
                 (view, year, month, day) -> {
 
                     Calendar selected = Calendar.getInstance();
+
                     selected.set(year, month, day);
 
                     target.setText(getDateString(selected));
@@ -1503,9 +1616,7 @@ public class AgendaUnifiedManager {
 
         picker.show();
     }
-
-
-    // =====================================
+        // =====================================
     // قراءة المهام من قاعدة البيانات
     // =====================================
 
@@ -1561,6 +1672,7 @@ public class AgendaUnifiedManager {
             }
 
         } finally {
+
             cursor.close();
         }
 
@@ -1594,7 +1706,9 @@ public class AgendaUnifiedManager {
 
         return null;
     }
-        // =====================================
+
+
+    // =====================================
     // المؤسسات
     // =====================================
 
@@ -1622,6 +1736,7 @@ public class AgendaUnifiedManager {
             }
 
         } finally {
+
             cursor.close();
         }
 
@@ -1649,6 +1764,7 @@ public class AgendaUnifiedManager {
             }
 
         } finally {
+
             cursor.close();
         }
 
@@ -1688,8 +1804,11 @@ public class AgendaUnifiedManager {
         );
 
         if (schoolId > 0) {
+
             values.put("school_id", schoolId);
+
         } else {
+
             values.putNull("school_id");
         }
 
@@ -1737,7 +1856,9 @@ public class AgendaUnifiedManager {
 
             Toast.makeText(
                     context,
-                    id > 0 ? "تم تحديث المهمة" : "تمت إضافة المهمة",
+                    id > 0
+                            ? "تم تحديث المهمة"
+                            : "تمت إضافة المهمة",
                     Toast.LENGTH_SHORT
             ).show();
 
@@ -1765,6 +1886,7 @@ public class AgendaUnifiedManager {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
 
         ContentValues values = new ContentValues();
+
         values.put("is_completed", completed ? 1 : 0);
 
         int updated = db.update(
@@ -1894,11 +2016,14 @@ public class AgendaUnifiedManager {
 
         if (date == null
                 || position.getIndex() != value.trim().length()) {
+
             return null;
         }
 
         Calendar calendar = Calendar.getInstance();
+
         calendar.setTime(date);
+
         normalizeDate(calendar);
 
         return calendar;
@@ -1991,11 +2116,19 @@ public class AgendaUnifiedManager {
     private void showEmptyMessage(String message) {
 
         LinearLayout empty = new LinearLayout(context);
+
         empty.setOrientation(LinearLayout.VERTICAL);
         empty.setGravity(Gravity.CENTER);
-        empty.setPadding(dp(15), dp(30), dp(15), dp(30));
+
+        empty.setPadding(
+                dp(15),
+                dp(30),
+                dp(15),
+                dp(30)
+        );
 
         TextView icon = new TextView(context);
+
         icon.setText("◷");
         icon.setTextColor(GOLD);
         icon.setTextSize(32);
@@ -2004,10 +2137,12 @@ public class AgendaUnifiedManager {
         empty.addView(icon);
 
         TextView text = new TextView(context);
+
         text.setText(message);
         text.setTextColor(MUTED);
         text.setTextSize(13);
         text.setGravity(Gravity.CENTER);
+
         text.setPadding(0, dp(8), 0, 0);
 
         empty.addView(text);
@@ -2037,12 +2172,25 @@ public class AgendaUnifiedManager {
         button.setText(text);
         button.setTextColor(textColor);
         button.setTextSize(12);
-        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+
+        button.setTypeface(
+                Typeface.DEFAULT,
+                Typeface.BOLD
+        );
+
         button.setAllCaps(false);
         button.setGravity(Gravity.CENTER);
-        button.setPadding(dp(5), 0, dp(5), 0);
+
+        button.setPadding(
+                dp(5),
+                0,
+                dp(5),
+                0
+        );
+
         button.setMinHeight(0);
         button.setMinimumHeight(0);
+
         button.setBackground(
                 rounded(backgroundColor, dp(9))
         );
@@ -2074,3 +2222,5 @@ public class AgendaUnifiedManager {
         );
     }
 }
+
+    
