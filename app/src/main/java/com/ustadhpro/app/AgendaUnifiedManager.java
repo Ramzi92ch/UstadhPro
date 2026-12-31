@@ -1,4 +1,3 @@
-
 package com.ustadhpro.app;
 
 import android.app.AlertDialog;
@@ -13,6 +12,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -42,14 +42,14 @@ public class AgendaUnifiedManager {
     private LinearLayout content;
     private LinearLayout filterBar;
 
-    private ScrollView mainScrollView;
+    private ReliableVerticalScrollView mainScrollView;
 
     private Button dailyTab;
     private Button weeklyTab;
     private Button addButton;
 
-    private int currentView = 0;
-    private int dailyFilter = 0;
+    private int currentView = DAILY;
+    private int dailyFilter = FILTER_TODAY;
 
     private Calendar selectedWeek;
 
@@ -107,6 +107,73 @@ public class AgendaUnifiedManager {
     }
 
 
+    /*
+     * ScrollView مخصص:
+     * يميز اتجاه السحب حتى لا يختلط التمرير العمودي
+     * مع التمرير الأفقي في العرض الأسبوعي العمودي.
+     */
+    private class ReliableVerticalScrollView extends ScrollView {
+
+        private float downX;
+        private float downY;
+        private boolean verticalGesture;
+
+        public ReliableVerticalScrollView(Context context) {
+            super(context);
+
+            setFillViewport(true);
+            setVerticalScrollBarEnabled(false);
+            setHorizontalScrollBarEnabled(false);
+            setSmoothScrollingEnabled(true);
+            setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent event) {
+
+            switch (event.getActionMasked()) {
+
+                case MotionEvent.ACTION_DOWN:
+
+                    downX = event.getX();
+                    downY = event.getY();
+                    verticalGesture = false;
+
+                    break;
+
+                case MotionEvent.ACTION_MOVE:
+
+                    float dx = Math.abs(event.getX() - downX);
+                    float dy = Math.abs(event.getY() - downY);
+
+                    if (dy > dx && dy > dp(6)) {
+                        verticalGesture = true;
+                    } else if (dx > dy && dx > dp(6)) {
+                        verticalGesture = false;
+                    }
+
+                    if (verticalGesture) {
+                        return true;
+                    }
+
+                    if (dx > dy && dx > dp(6)) {
+                        return false;
+                    }
+
+                    break;
+
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+
+                    verticalGesture = false;
+                    break;
+            }
+
+            return super.onInterceptTouchEvent(event);
+        }
+    }
+
+
     public AgendaUnifiedManager(Context context) {
         this.context = context;
         dbHelper = new DatabaseHelper(context);
@@ -130,7 +197,7 @@ public class AgendaUnifiedManager {
 
 
     // =====================================
-    // النافذة الرئيسية - مساحة علوية أقل
+    // النافذة الرئيسية
     // =====================================
 
     private void buildMainWindow() {
@@ -164,8 +231,6 @@ public class AgendaUnifiedManager {
                 )
         );
 
-
-        // تبويبا العرض
 
         LinearLayout tabs = new LinearLayout(context);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
@@ -209,8 +274,6 @@ public class AgendaUnifiedManager {
         });
 
 
-        // فلاتر العرض اليومي
-
         filterBar = new LinearLayout(context);
         filterBar.setOrientation(LinearLayout.HORIZONTAL);
         filterBar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -226,12 +289,9 @@ public class AgendaUnifiedManager {
         root.addView(filterBar, filterParams);
 
 
-        // مساحة المحتوى
+        // مساحة المحتوى القابلة للتمرير
 
-        mainScrollView = new ScrollView(context);
-        mainScrollView.setFillViewport(true);
-        mainScrollView.setVerticalScrollBarEnabled(false);
-        mainScrollView.setHorizontalScrollBarEnabled(false);
+        mainScrollView = new ReliableVerticalScrollView(context);
 
         content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -244,7 +304,13 @@ public class AgendaUnifiedManager {
                 dp(3)
         );
 
-        mainScrollView.addView(content);
+        mainScrollView.addView(
+                content,
+                new ScrollView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+        );
 
         LinearLayout.LayoutParams scrollParams =
                 new LinearLayout.LayoutParams(
@@ -257,7 +323,7 @@ public class AgendaUnifiedManager {
         root.addView(mainScrollView, scrollParams);
 
 
-        // زر الإضافة
+        // زر الإضافة ثابت أسفل النافذة
 
         addButton = button("＋  إضافة مهمة", NAVY, WHITE);
 
@@ -310,6 +376,10 @@ public class AgendaUnifiedManager {
         content.removeAllViews();
         filterBar.removeAllViews();
 
+        if (mainScrollView != null) {
+            mainScrollView.scrollTo(0, 0);
+        }
+
         filterBar.setVisibility(
                 currentView == DAILY ? View.VISIBLE : View.GONE
         );
@@ -344,7 +414,7 @@ public class AgendaUnifiedManager {
         }
     }
 
-    
+
     // =====================================
     // فلاتر العرض اليومي
     // =====================================
@@ -479,9 +549,7 @@ public class AgendaUnifiedManager {
                 return true;
         }
     }
-
-
-    // =====================================
+        // =====================================
     // عنوان فاصل لكل تاريخ
     // =====================================
 
@@ -493,17 +561,31 @@ public class AgendaUnifiedManager {
         section.setGravity(Gravity.CENTER_VERTICAL);
 
         section.setPadding(
-                dp(10),
-                dp(6),
-                dp(10),
-                dp(6)
+                dp(12),
+                dp(9),
+                dp(12),
+                dp(9)
         );
 
-        section.setBackground(rounded(WHITE, dp(9)));
+        section.setBackground(rounded(DEEP_BLUE, dp(9)));
+
+        TextView marker = new TextView(context);
+        marker.setText("●");
+        marker.setTextColor(GOLD);
+        marker.setTextSize(15);
+        marker.setGravity(Gravity.CENTER);
+
+        section.addView(
+                marker,
+                new LinearLayout.LayoutParams(
+                        dp(25),
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+        );
 
         TextView title = new TextView(context);
         title.setText(formatArabicDate(date));
-        title.setTextColor(NAVY);
+        title.setTextColor(WHITE);
         title.setTextSize(13);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -517,21 +599,14 @@ public class AgendaUnifiedManager {
                 )
         );
 
-        TextView marker = new TextView(context);
-        marker.setText("●");
-        marker.setTextColor(GOLD);
-        marker.setTextSize(13);
-
-        section.addView(marker);
-
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                 );
 
-        params.topMargin = dp(7);
-        params.bottomMargin = dp(4);
+        params.topMargin = dp(9);
+        params.bottomMargin = dp(5);
 
         content.addView(section, params);
     }
@@ -658,6 +733,9 @@ public class AgendaUnifiedManager {
             horizontal.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
             horizontal.setHorizontalScrollBarEnabled(false);
             horizontal.setFillViewport(false);
+            horizontal.setOverScrollMode(
+                    View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            );
 
             for (int i = 0; i < 7; i++) {
 
@@ -676,7 +754,13 @@ public class AgendaUnifiedManager {
                 daysContainer.addView(column, params);
             }
 
-            horizontal.addView(daysContainer);
+            horizontal.addView(
+                    daysContainer,
+                    new HorizontalScrollView.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+            );
 
             content.addView(
                     horizontal,
@@ -733,7 +817,6 @@ public class AgendaUnifiedManager {
 
         TextView dayHeader = new TextView(context);
 
-        // اليوم والتاريخ في سطر واحد
         dayHeader.setText(
                 dayName + " " + day.get(Calendar.DAY_OF_MONTH)
         );
@@ -871,6 +954,7 @@ public class AgendaUnifiedManager {
         return UPCOMING_COLOR;
     }
 
+
     // =====================================
     // بطاقة المهمة في العرض اليومي
     // =====================================
@@ -972,9 +1056,7 @@ public class AgendaUnifiedManager {
 
         parent.addView(text);
     }
-
-
-    // =====================================
+        // =====================================
     // تفاصيل المهمة
     // =====================================
 
@@ -1422,6 +1504,7 @@ public class AgendaUnifiedManager {
         picker.show();
     }
 
+
     // =====================================
     // قراءة المهام من قاعدة البيانات
     // =====================================
@@ -1511,9 +1594,7 @@ public class AgendaUnifiedManager {
 
         return null;
     }
-
-
-    // =====================================
+        // =====================================
     // المؤسسات
     // =====================================
 
@@ -1811,7 +1892,8 @@ public class AgendaUnifiedManager {
 
         Date date = format.parse(value.trim(), position);
 
-        if (date == null || position.getIndex() != value.trim().length()) {
+        if (date == null
+                || position.getIndex() != value.trim().length()) {
             return null;
         }
 
