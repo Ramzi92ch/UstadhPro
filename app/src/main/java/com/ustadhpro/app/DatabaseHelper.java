@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper;
 public class DatabaseHelper extends SQLiteOpenHelper {
 
     private static final String DATABASE_NAME = "UstadhProPro.db";
-    private static final int DATABASE_VERSION = 4;
+    private static final int DATABASE_VERSION = 5;
 
     public DatabaseHelper(Context context) {
         super(context, DATABASE_NAME, null, DATABASE_VERSION);
@@ -118,6 +118,8 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
     private void createAgendaTable(SQLiteDatabase db) {
 
+        createAgendaSeriesTable(db);
+
         db.execSQL("CREATE TABLE IF NOT EXISTS agenda_tasks (" +
                 "id INTEGER PRIMARY KEY AUTOINCREMENT," +
                 "title TEXT NOT NULL," +
@@ -128,6 +130,38 @@ public class DatabaseHelper extends SQLiteOpenHelper {
                 "notes TEXT," +
                 "is_completed INTEGER NOT NULL DEFAULT 0," +
                 "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
+                "series_id INTEGER," +
+                "FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE SET NULL," +
+                "FOREIGN KEY(series_id) REFERENCES agenda_series(id) ON DELETE SET NULL)");
+    }
+
+    private void createAgendaSeriesTable(SQLiteDatabase db) {
+
+        db.execSQL("CREATE TABLE IF NOT EXISTS agenda_series (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT," +
+
+                "title TEXT NOT NULL," +
+
+                "start_date TEXT NOT NULL," +
+
+                "repeat_type TEXT NOT NULL," +
+
+                "week_days TEXT," +
+
+                "end_date TEXT," +
+
+                "start_time TEXT," +
+
+                "end_time TEXT," +
+
+                "school_id INTEGER," +
+
+                "notes TEXT," +
+
+                "is_active INTEGER NOT NULL DEFAULT 1," +
+
+                "created_at TEXT DEFAULT CURRENT_TIMESTAMP," +
+
                 "FOREIGN KEY(school_id) REFERENCES schools(id) ON DELETE SET NULL)");
     }
 
@@ -174,6 +208,15 @@ public class DatabaseHelper extends SQLiteOpenHelper {
             createAgendaTable(db);
         }
 
+        if (oldVersion < 5) {
+
+            createAgendaSeriesTable(db);
+
+            db.execSQL("ALTER TABLE agenda_tasks " +
+                    "ADD COLUMN series_id INTEGER " +
+                    "REFERENCES agenda_series(id) ON DELETE SET NULL");
+        }
+
         createIndexes(db);
     }
 
@@ -199,5 +242,11 @@ public class DatabaseHelper extends SQLiteOpenHelper {
 
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_agenda_school " +
                 "ON agenda_tasks(school_id)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_agenda_series " +
+                "ON agenda_tasks(series_id, task_date)");
+
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_agenda_series_active " +
+                "ON agenda_series(is_active, start_date, end_date)");
     }
 }
