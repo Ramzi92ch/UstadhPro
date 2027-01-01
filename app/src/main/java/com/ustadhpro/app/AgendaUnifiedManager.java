@@ -1215,26 +1215,29 @@ public class AgendaUnifiedManager {
             repeatEndLabel.setPadding(0, dp(8), 0, dp(4));
 
             repeatEndInput = createInput("مفتوح دون تاريخ نهاية");
-            repeatEndInput.setFocusable(false);
+repeatEndInput.setFocusable(false);
 
-            fields.addView(repeatEndLabel);
-            fields.addView(repeatEndInput);
+fields.addView(repeatEndLabel);
+fields.addView(repeatEndInput);
 
-            repeatEndInput.setOnClickListener(v -> {
-                Calendar calendar = Calendar.getInstance();
+final EditText finalRepeatEndField = repeatEndInput;
 
-                new DatePickerDialog(
-                        context,
-                        (view, year, month, day) -> {
-                            Calendar result = Calendar.getInstance();
-                            result.set(year, month, day);
-                            repeatEndInput.setText(getDateString(result));
-                        },
-                        calendar.get(Calendar.YEAR),
-                        calendar.get(Calendar.MONTH),
-                        calendar.get(Calendar.DAY_OF_MONTH)
-                ).show();
-            });
+finalRepeatEndField.setOnClickListener(v -> {
+    Calendar calendar = Calendar.getInstance();
+
+    new DatePickerDialog(
+            context,
+            (view, year, month, day) -> {
+                Calendar result = Calendar.getInstance();
+                result.set(year, month, day);
+                finalRepeatEndField.setText(getDateString(result));
+            },
+            calendar.get(Calendar.YEAR),
+            calendar.get(Calendar.MONTH),
+            calendar.get(Calendar.DAY_OF_MONTH)
+    ).show();
+});
+            
 
             Spinner finalRepeatSpinner = repeatSpinner;
             LinearLayout finalDaysLayout = daysLayout;
